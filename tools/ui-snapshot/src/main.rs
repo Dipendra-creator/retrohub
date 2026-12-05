@@ -138,10 +138,14 @@ fn main() -> anyhow::Result<()> {
             let since = if i == 0 { 0 } else { [2u64, 6, 30, 45][i - 1] };
             tick_wait(&mut cx, (secs - since) * 1000)?;
             if secs == 30 {
-                // Past the title screen.
-                update(&mut cx, &|t, _, _| t.input.set_key("enter", true))?;
-                wait(&mut cx, 200);
-                update(&mut cx, &|t, _, _| t.input.set_key("enter", false))?;
+                // Past the title screen (SNAP_KEY, default Return).
+                let key = std::env::var("SNAP_KEY").unwrap_or_else(|_| "enter".into());
+                for _ in 0..2 {
+                    update(&mut cx, &|t, _, _| t.input.set_key(&key, true))?;
+                    tick_wait(&mut cx, 200)?;
+                    update(&mut cx, &|t, _, _| t.input.set_key(&key, false))?;
+                    tick_wait(&mut cx, 1500)?;
+                }
             }
             shot(&mut cx, &format!("20-game-{secs:02}s"))?;
             update(&mut cx, &|t, _, _| {

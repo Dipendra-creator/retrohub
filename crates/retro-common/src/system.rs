@@ -514,6 +514,26 @@ pub fn all_extensions() -> Vec<&'static str> {
     v
 }
 
+impl SystemId {
+    /// The face and shoulder buttons a game for this console uses, in the
+    /// order to show them, with the console's own names. Libretro cores map
+    /// the console's pad onto the RetroPad in the standard layout.
+    pub fn buttons(self) -> Vec<(crate::config::RetroButton, &'static str)> {
+        use crate::config::RetroButton::*;
+        use SystemId::*;
+        match self {
+            Psx | Ps2 | Psp => vec![(B, "✕"), (A, "○"), (Y, "□"), (X, "△"), (L, "L1"), (R, "R1")],
+            Genesis | SegaCd | Sega32x => vec![(Y, "A"), (B, "B"), (A, "C")],
+            Saturn => vec![(Y, "A"), (B, "B"), (A, "C"), (X, "X"), (L, "L"), (R, "R")],
+            Nes | Gb | Gbc | Sms | GameGear | Pce | Ngp | Vb | WonderSwan | Coleco => vec![(B, "B"), (A, "A")],
+            Gba => vec![(B, "B"), (A, "A"), (L, "L"), (R, "R")],
+            Atari2600 | Atari7800 | Lynx | C64 | Amiga | Msx | ZxSpectrum | Vectrex => vec![(B, "Fire"), (A, "Fire 2")],
+            Arcade | NeoGeo | NeoGeoCd => vec![(B, "1"), (A, "2"), (Y, "3"), (X, "4")],
+            _ => vec![(B, "B"), (A, "A"), (Y, "Y"), (X, "X"), (L, "L"), (R, "R")],
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -543,5 +563,12 @@ mod tests {
             assert!(b.sha1.is_empty() || b.sha1.len() == 40, "{}", b.file);
             assert!(b.md5.is_empty() || b.md5.len() == 32, "{}", b.file);
         }
+    }
+
+    #[test]
+    fn playstation_buttons_use_symbols() {
+        let b = SystemId::Psx.buttons();
+        assert_eq!(b[0], (crate::config::RetroButton::B, "✕"));
+        assert_eq!(SystemId::Nes.buttons().len(), 2);
     }
 }

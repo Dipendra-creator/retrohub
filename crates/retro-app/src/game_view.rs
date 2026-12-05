@@ -6,14 +6,24 @@ use crate::viewport::game_viewport;
 use crate::widgets::*;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
+use retro_common::config::RetroButton;
 use retro_common::mods::ModKind;
+use retro_common::system::SystemId;
 use std::sync::atomic::Ordering;
 use std::time::SystemTime;
+
+/// How long the controls card stays up after a game appears.
+const CONTROLS_CARD_SECS: f32 = 10.0;
 
 impl RetroHub {
     pub fn render_game(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let show_fps = self.config.video.show_fps;
         let muted = self.config.audio.muted;
+        if self.viewport.borrow().image.is_some() {
+            if let Some(g) = self.game.as_mut().filter(|g| g.shown_at.is_none()) {
+                g.shown_at = Some(std::time::Instant::now());
+            }
+        }
         let Some(g) = &self.game else {
             return div().size_full();
         };
@@ -23,6 +33,8 @@ impl RetroHub {
         let menu_open = g.menu_open;
         let waiting = self.viewport.borrow().image.is_none();
         let title = g.title.clone();
+        let system = g.system;
+        let card_visible = g.shown_at.is_none_or(|t| t.elapsed().as_secs_f32() < CONTROLS_CARD_SECS);
 
         let mut root = div().size_full().relative().bg(c(0x000000)).child(game_viewport(self.viewport.clone()));
 
@@ -57,10 +69,62 @@ impl RetroHub {
             root = root.child(bar);
         }
 
+        // Which key is which button, for a few seconds after the game appears.
+        if !waiting && !menu_open && card_visible {
+            root = root.child(
+                div().absolute().bottom(px(28.)).left_0().right_0().flex().justify_center().px_6().child(
+                    div()
+                        .max_w(px(860.))
+                        .px_4()
+                        .py(px(10.))
+                        .rounded(r_xl())
+                        .bg(ca(0x0b0d14, 0.82))
+                        .border_1()
+                        .border_color(ca(0xffffff, 0.12))
+                        .shadow_lg()
+                        .child(self.controls_bar(system, true)),
+                ),
+            );
+        }
+
         if menu_open {
             root = root.child(self.render_pause_menu(cx));
         }
         root
+    }
+
+    /// Keyboard keys for the console's buttons (named the console's way, e.g. ✕ ○ □ △).
+    pub fn controls(&self, system: SystemId) -> Vec<(String, String)> {
+        let kb = &self.config.input.keyboard;
+        let key =
+            |b: RetroButton| kb.get(b.key()).map(|k| crate::settings_view::key_label(k)).unwrap_or_else(|| "–".into());
+        let dirs = [RetroButton::Up, RetroButton::Down, RetroButton::Left, RetroButton::Right].map(key).concat();
+        let mut out = vec![(dirs, "Move".to_string())];
+        for (b, name) in system.buttons() {
+            out.push((key(b), name.to_string()));
+        }
+        out.push((key(RetroButton::Start), "Start".into()));
+        let arcade = matches!(system, SystemId::Arcade | SystemId::NeoGeo);
+        out.push((key(RetroButton::Select), if arcade { "Coin" } else { "Select" }.into()));
+        out.push((hotkey(&self.config.hotkeys.pause_menu).label(), "Menu".into()));
+        out
+    }
+
+    fn controls_bar(&self, system: SystemId, overlay: bool) -> Div {
+        let mut row = div().flex().flex_wrap().items_center().justify_center().gap_x_4().gap_y_2();
+        if overlay {
+            row = row.child(div().text_xs().font_weight(FontWeight::BOLD).text_color(c(ACCENT)).child("CONTROLS"));
+        }
+        for (key, name) in self.controls(system) {
+            row =
+                row.child(div().flex().items_center().gap_1().child(kbd(key)).child(
+                    div().text_xs().text_color(if overlay { ca(0xffffff, 0.85) } else { c(TEXT_DIM) }).child(name),
+                ));
+        }
+        if overlay && !self.pads.is_empty() {
+            row = row.child(div().text_xs().text_color(ca(0xffffff, 0.6)).child("· or your controller"));
+        }
+        row
     }
 
     fn render_pause_menu(&mut self, cx: &mut Context<Self>) -> AnyElement {
@@ -82,7 +146,7 @@ impl RetroHub {
 
         let (content, width, hint): (AnyElement, f32, &str) = match page {
             PausePage::Main => {
-                (self.render_menu_main(cx).into_any_element(), 380.0, "↑↓ select · Enter confirm · Esc resume")
+                (self.render_menu_main(cx).into_any_element(), 440.0, "↑↓ select · Enter confirm · Esc resume")
             }
             PausePage::Save | PausePage::Load => {
                 (self.render_slots(cx).into_any_element(), 780.0, "Arrows select · Enter confirm · Esc back")
@@ -131,6 +195,8 @@ impl RetroHub {
     }
 
     fn render_menu_main(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let system = self.game.as_ref().expect("game running").system;
+        let controls = self.controls_bar(system, false);
         let g = self.game.as_ref().expect("game running");
         let mut list = div().flex().flex_col().gap_1();
         for (i, item) in g.menu_items().into_iter().enumerate() {
@@ -178,7 +244,12 @@ impl RetroHub {
                     .when_some(shortcut, |d, s| d.child(kbd(s))),
             );
         }
-        list
+        div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(list)
+            .child(div().pt_3().border_t_1().border_color(c(BORDER)).child(controls))
     }
 
     fn render_slots(&mut self, cx: &mut Context<Self>) -> impl IntoElement {

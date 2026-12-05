@@ -222,6 +222,11 @@ is what RetroHub ships, unmodified, with the author's notice next to it
 
 All hotkeys can be changed in `config.toml` (`[hotkeys]`).
 
+When a game starts, a **controls card** shows for ten seconds which key is which button, using
+the console's own names (✕ ○ □ △ on PlayStation, B and A on Nintendo consoles). The pause menu
+shows the same list. With the default keys, PlayStation's ✕ is **Z**, ○ is **X**, □ is **A**
+and △ is **S**.
+
 > **F11 on a Mac.** By default macOS uses F11 for *Show Desktop*, so the key never reaches apps.
 > Use **⌃⌘F** (or *View → Toggle Full Screen*), press **fn F11**, or turn off the shortcut in
 > *System Settings → Keyboard → Keyboard Shortcuts → Mission Control*.

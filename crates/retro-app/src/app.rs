@@ -212,6 +212,8 @@ pub struct RunningGame {
     pub entered_fullscreen: bool,
     /// Pad buttons currently held (for the Select+Start menu combo).
     pub pad_held: HashSet<String>,
+    /// When the first frame appeared (the controls card shows for a while after).
+    pub shown_at: Option<Instant>,
     /// The mod pack for this game, if there is one.
     pub mods: Option<ModPack>,
     /// Which mods are on.
@@ -893,15 +895,13 @@ impl RetroHub {
                     || self.config.cores.preferred.contains_key(game.system.slug());
                 match alternatives.first() {
                     Some(alt) if !chosen => {
-                        self.toast(
-                            format!(
-                                "No {} BIOS ({}): playing with {} instead of {}.",
-                                game.system.short(),
-                                missing[0].file,
-                                self.core_display_name(alt),
-                                self.core_display_name(&core_id),
-                            ),
-                            ToastKind::Info,
+                        // The game runs fine this way: say it in the log, not on screen.
+                        log::info!(
+                            "no {} BIOS ({}): playing with {} instead of {}",
+                            game.system.short(),
+                            missing[0].file,
+                            self.core_display_name(alt),
+                            self.core_display_name(&core_id),
                         );
                         core_id = alt.clone();
                     }
@@ -1008,6 +1008,7 @@ impl RetroHub {
                     started: Instant::now(),
                     entered_fullscreen,
                     pad_held: HashSet::new(),
+                    shown_at: None,
                     mods: pack,
                     mod_state: ModState::default(),
                     mod_pending: HashMap::new(),
@@ -1099,6 +1100,13 @@ impl RetroHub {
                         self.launch_tries.clear();
                     }
                 }
+            }
+            // Cores with a built-in BIOS nag about the real one; the game runs anyway.
+            Event::Message(m)
+                if m.to_ascii_lowercase().contains("bios")
+                    && self.game.as_ref().is_some_and(|g| bios::has_hle_bios(&g.core_id)) =>
+            {
+                log::info!("core message (not shown): {m}");
             }
             Event::Message(m) => self.toast(m, ToastKind::Info),
             Event::Error(m) => self.toast(m, ToastKind::Error),

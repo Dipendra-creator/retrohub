@@ -1295,7 +1295,7 @@ fn bind_button(id: impl Into<ElementId>, label: &str, capturing: bool) -> Statef
         })
 }
 
-fn key_label(k: &str) -> String {
+pub fn key_label(k: &str) -> String {
     match k {
         "up" => "↑".into(),
         "down" => "↓".into(),

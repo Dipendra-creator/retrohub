@@ -370,7 +370,7 @@ fn run_session(
             }
         }
         Some(game) => {
-            let (path, data) = match prepare_content(&core, game) {
+            let (path, data) = match prepare_content(&core, game, &events) {
                 Ok(v) => v,
                 Err(e) => {
                     deinit(&core);
@@ -604,7 +604,7 @@ fn aspect_of(g: &retro_game_geometry) -> f32 {
 }
 
 /// Decide whether to pass the game by path or by memory, extracting archives.
-fn prepare_content(core: &CoreLib, game: &GameSource) -> Result<(PathBuf, Option<Vec<u8>>)> {
+fn prepare_content(core: &CoreLib, game: &GameSource, events: &Sender<Event>) -> Result<(PathBuf, Option<Vec<u8>>)> {
     let path = &game.path;
     if !path.exists() {
         bail!("file not found: {}", path.display());
@@ -626,6 +626,36 @@ fn prepare_content(core: &CoreLib, game: &GameSource) -> Result<(PathBuf, Option
 
     if let Some(entry) = game.archive_entry.as_ref().or(picked.as_ref()) {
         if !core_takes_archive || core.info.block_extract || picked.is_some() {
+            // A disc image (a .cue and its tracks) or anything too big for
+            // memory: extract the whole archive to disk once and reuse it.
+            let entry_ext = retro_common::ext_lower(Path::new(entry));
+            let size = retro_common::archive::list(path)
+                .ok()
+                .and_then(|l| l.into_iter().find(|e| &e.name == entry).map(|e| e.size))
+                .unwrap_or(0);
+            if retro_common::archive::DISC_INDEX_EXTS.contains(&entry_ext.as_str())
+                || size > retro_common::archive::MAX_ENTRY
+            {
+                let cache = std::env::temp_dir().join("retrohub-discs");
+                let fresh = !cache.exists()
+                    || !std::fs::read_dir(&cache).into_iter().flatten().flatten().any(|d| {
+                        std::fs::read_to_string(d.path().join(".retrohub-complete"))
+                            .is_ok_and(|k| k.starts_with(&format!("{}|", path.display())))
+                    });
+                if fresh {
+                    let _ = events.send(Event::Message("Unpacking the game (only the first time)…".into()));
+                }
+                let started = Instant::now();
+                let dir = retro_common::archive::extract_cached(path, &cache, 3)
+                    .with_context(|| format!("could not extract {}", path.display()))?;
+                let out = retro_common::archive::extracted_path(&dir, entry)
+                    .with_context(|| format!("{entry} has an unsafe name"))?;
+                log::info!("archive ready in {:.1}s: {}", started.elapsed().as_secs_f32(), out.display());
+                if !out.exists() {
+                    bail!("{entry} is missing from {}", path.display());
+                }
+                return Ok((out, None));
+            }
             // Extract the member in memory; hand the core a path with the
             // member's name (cores read the extension) next to the archive.
             let data =

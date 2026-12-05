@@ -110,6 +110,55 @@ fn main() -> anyhow::Result<()> {
             e.update(cx, |t, cx| f(t, window, cx));
         })
     };
+    // SNAP_GAME="<title>" [SNAP_CORE=<core id>]: launch that game instead and
+    // capture it a few times (checks loading, core fallback and the toasts).
+    if let Ok(title) = std::env::var("SNAP_GAME") {
+        let core = std::env::var("SNAP_CORE").ok();
+        update(&mut cx, &|t, window, cx| {
+            t.dialog = None;
+            t.screen = Screen::Library;
+            t.config.appearance = Default::default();
+            t.apply_config();
+            match t.library.games.iter().find(|g| g.title == title).map(|g| g.id.clone()) {
+                Some(id) => t.launch(&id, core.as_deref(), core.is_some(), window, cx),
+                None => eprintln!("{title} is not in the test library"),
+            }
+        })?;
+        // The app's 16 ms ticker doesn't fire headlessly: drive it by hand.
+        let tick_wait = |cx: &mut HeadlessAppContext, ms: u64| -> anyhow::Result<()> {
+            for _ in 0..ms / 50 {
+                update(cx, &|t, _, cx| t.tick(cx))?;
+                cx.update_window(win.into(), |_, window, cx| window.draw(cx).clear(cx))?;
+                cx.run_until_parked();
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            Ok(())
+        };
+        for (i, secs) in [2u64, 6, 30, 45].into_iter().enumerate() {
+            let since = if i == 0 { 0 } else { [2u64, 6, 30, 45][i - 1] };
+            tick_wait(&mut cx, (secs - since) * 1000)?;
+            if secs == 30 {
+                // Past the title screen.
+                update(&mut cx, &|t, _, _| t.input.set_key("enter", true))?;
+                wait(&mut cx, 200);
+                update(&mut cx, &|t, _, _| t.input.set_key("enter", false))?;
+            }
+            shot(&mut cx, &format!("20-game-{secs:02}s"))?;
+            update(&mut cx, &|t, _, _| {
+                let core = t.game.as_ref().map(|g| g.core_id.clone()).unwrap_or_else(|| "none".into());
+                let toasts: Vec<String> = t.toasts.iter().map(|x| x.text.clone()).collect();
+                println!("  {secs}s: core={core} toasts={toasts:?}");
+            })?;
+        }
+        update(&mut cx, &|t, _, _| {
+            let ov = t.library.games.iter().find(|g| g.title == title).and_then(|g| g.core_override.clone());
+            println!("  core override now: {ov:?}");
+        })?;
+        update(&mut cx, &|t, window, cx| t.stop_game(window, cx))?;
+        wait(&mut cx, 500);
+        return Ok(());
+    }
+
     update(&mut cx, &|t, window, cx| {
         t.dialog = None;
         t.screen = Screen::Library;

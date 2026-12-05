@@ -14,6 +14,11 @@ impl Render for RetroHub {
         if let Some((g, secs)) = self.pending_finish.take() {
             self.finish_game(g, secs, window, cx);
         }
+        if let Some((game_id, core)) = self.pending_launch.take() {
+            self.retrying = true;
+            self.launch(&game_id, Some(&core), true, window, cx);
+            self.retrying = false;
+        }
         self.run_pending_nav(window, cx);
         window.set_rem_size(px(16.0 * self.config.appearance.font_scale()));
 

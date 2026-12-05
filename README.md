@@ -45,6 +45,13 @@ save states, controllers, shaders and core settings are all in one window.
   card's ⋯ button) → **Delete…**. *Remove from Library* keeps the file; *Move to Trash* / *Move
   to Recycle Bin* also moves the game's files (all tracks of a disc image) where you can restore
   them. Saves and save states are kept.
+- **One-click play, whatever the core.** You don't have to choose cores. RetroHub picks one for the
+  console; if a BIOS is missing, it uses an installed core that doesn't need one. If a core can't
+  load a game, RetroHub tries the console's other installed cores on its own and remembers the
+  one that works for that game.
+- **Disc games in archives.** A `.cue` / `.gdi` / `.m3u` disc image inside a `.zip` or `.7z` is
+  unpacked with all its tracks the first time you play it (this takes a few seconds for a big disc)
+  and reused afterwards. The three most recently played discs are kept in the temporary folder.
 - **Robustness.** Bad ROMs produce an error message, never a crash. A crash inside a core stops the
   game and offers the console's other cores, without bringing RetroHub down.
 
@@ -311,6 +318,10 @@ the format and how to find and test addresses.
   `windows/x86_64` buildbot folder, not a macOS `.dylib`.
 - **"BIOS file missing."** See [docs/bios.md](docs/bios.md). For PlayStation, RetroHub switches to
   PCSX ReARMed (built-in BIOS) automatically unless you picked another core for that game or console.
+  There is no single BIOS for every console: a BIOS is the firmware of one particular console, so a
+  PlayStation BIOS can't start a Saturn game. Most consoles RetroHub supports need none at all.
+- **A disc game in a `.zip` / `.7z` sits on "Starting…" for a while.** The first launch unpacks the
+  whole disc (around 20 seconds for a 700 MB PlayStation disc); later launches start at once.
 - **"… crashed (SIGSEGV)" / "… crashed (access violation)".** That is a bug in the core, or a bad dump. Choose another core in the
   dialog. The crashed core stays disabled until RetroHub restarts.
 - **Nintendo 64 on macOS.** Both N64 cores default to the accurate *angrylion* software renderer,

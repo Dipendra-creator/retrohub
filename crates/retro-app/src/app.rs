@@ -320,6 +320,12 @@ pub struct RetroHub {
     pub lib_pad_held: HashSet<String>,
     /// A session that ended on its own, finished in `render` (needs the window).
     pub pending_finish: Option<(RunningGame, u64)>,
+    /// A game to start with another core because the last one couldn't load it.
+    pub pending_launch: Option<(String, String)>,
+    /// Cores tried for the current launch, in order.
+    pub launch_tries: Vec<String>,
+    /// The next `launch` is an automatic retry (keeps `launch_tries`).
+    pub retrying: bool,
     /// Gamepad navigation collected by `tick`, run in `render`.
     pub pending_nav: Vec<Nav>,
     _subs: Vec<Subscription>,
@@ -415,13 +421,27 @@ impl RetroHub {
             library_dirty: None,
             lib_pad_held: HashSet::new(),
             pending_finish: None,
+            pending_launch: None,
+            launch_tries: Vec::new(),
+            retrying: false,
             pending_nav: Vec::new(),
             _subs: subs,
         };
 
         // First launch: tell the user which BIOS files their cores still need.
         if !this.config.general.bios_report_shown && !this.cores.cores.is_empty() {
-            let missing = bios::missing_required(&this.config.bios_dir(&this.paths), &this.cores.ids());
+            let bios_dir = this.config.bios_dir(&this.paths);
+            // Only consoles that no installed core can play without a BIOS.
+            let missing: Vec<MissingBios> = bios::missing_required(&bios_dir, &this.cores.ids())
+                .into_iter()
+                .filter(|m| {
+                    !this
+                        .cores
+                        .cores_for(m.system)
+                        .iter()
+                        .any(|c| bios::missing_for(&bios_dir, m.system, &c.id).is_empty())
+                })
+                .collect();
             if !missing.is_empty() {
                 this.dialog = Some(Dialog::BiosReport(missing));
             } else {
@@ -539,7 +559,7 @@ impl RetroHub {
     }
 
     /// Runs ~60 times a second: session events, gamepad events, toasts, saving.
-    fn tick(&mut self, cx: &mut Context<Self>) {
+    pub fn tick(&mut self, cx: &mut Context<Self>) {
         let mut changed = false;
 
         let pad_events: Vec<PadEvent> = self.input.events().try_iter().collect();
@@ -899,6 +919,11 @@ impl RetroHub {
             }
         }
 
+        if !std::mem::take(&mut self.retrying) {
+            self.launch_tries.clear();
+        }
+        self.launch_tries.push(core_id.clone());
+
         // Core hot-swap: one session at a time.
         self.stop_game(window, cx);
 
@@ -1057,6 +1082,22 @@ impl RetroHub {
             Event::Started(info) => {
                 if let Some(g) = &mut self.game {
                     g.info = Some(info);
+                    // Another core had to step in: use this one for the game from now on.
+                    if self.launch_tries.len() > 1 {
+                        let core = g.core_id.clone();
+                        if let Some(id) = g.game_id.clone() {
+                            if let Some(entry) = self.library.get_mut(&id) {
+                                entry.core_override = Some(core.clone());
+                            }
+                            self.mark_library_dirty();
+                            let name = self.core_display_name(&core);
+                            self.toast(
+                                format!("{name} runs this game; it will be used for it from now on."),
+                                ToastKind::Success,
+                            );
+                        }
+                        self.launch_tries.clear();
+                    }
                 }
             }
             Event::Message(m) => self.toast(m, ToastKind::Info),
@@ -1078,12 +1119,43 @@ impl RetroHub {
                 let game_id = g.game_id.clone();
                 let system = g.system;
                 let core_id = g.core_id.clone();
+                let never_started = g.info.is_none();
                 // Window-dependent cleanup happens in the next render.
                 self.pending_finish = Some((g, playtime_secs));
                 cx.notify();
                 if let Some(e) = error {
                     match game_id {
                         Some(id) => {
+                            // The core couldn't load the game: quietly try the next
+                            // installed core for the console that has its BIOS. (Not
+                            // when the file itself is the problem: every core would fail.)
+                            let file_problem =
+                                ["file not found", "could not extract", "could not read", "is missing from"]
+                                    .iter()
+                                    .any(|p| e.contains(p));
+                            let bios_dir = self.config.bios_dir(&self.paths);
+                            let next = (never_started && !file_problem)
+                                .then(|| {
+                                    self.alternatives(system, &core_id).into_iter().find(|alt| {
+                                        !self.launch_tries.contains(alt)
+                                            && bios::missing_for(&bios_dir, system, alt).is_empty()
+                                    })
+                                })
+                                .flatten();
+                            if let Some(alt) = next {
+                                log::warn!("{core_id} could not start {id}: {e}; trying {alt}");
+                                self.toast(
+                                    format!(
+                                        "{} couldn't start this game. Trying {}…",
+                                        self.core_display_name(&core_id),
+                                        self.core_display_name(&alt)
+                                    ),
+                                    ToastKind::Info,
+                                );
+                                self.pending_launch = Some((id, alt));
+                                return;
+                            }
+                            self.launch_tries.clear();
                             let alternatives = self.alternatives(system, &core_id);
                             self.dialog = Some(Dialog::CoreFailed { game_id: id, message: e, alternatives });
                         }

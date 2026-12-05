@@ -585,7 +585,8 @@ impl RetroHub {
             (Nav::Down, Some(i)) => (i + cols).min(games.len() - 1),
         };
         self.selected = Some(games[next].clone());
-        self.grid_scroll.scroll_to_item(next / cols, ScrollStrategy::Center);
+        // Item 0 of the page list is the header (banner and strips).
+        self.page.scroll_to_reveal_item(1 + next / cols);
         cx.notify();
     }
 

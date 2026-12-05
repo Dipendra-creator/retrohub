@@ -8,9 +8,17 @@ save states, controllers, shaders and core settings are all in one window.
 
 ## Features
 
-- **Library.** A grid of every game in your folders, with cover art or a live thumbnail from your
-  last session. It also has *Recently played*, *Favorites*, a filter per console, search,
-  sorting by title, last played or most played, and play time per game.
+- **Library.** A dashboard of your games: a side rail with Home, *Recently played*, *Favorites*
+  and one tile per console; a featured banner with the game you played last; *Continue playing*
+  and console cards; and a grid of poster cards (cover art, or a live thumbnail from your last
+  session) with search, sorting by title, last played or most played, and play time per game.
+  Click a card to select it (its details appear in the panel on the right), double-click or press
+  its ▶ button to play, and use its ⋯ button or a right-click for more.
+- **Themes and appearance.** Eight built-in themes (Midnight, Cyber Violet, Ember, Forest, Ocean,
+  Amber CRT, Graphite and the light Daylight), any accent colour, and every colour of the
+  interface editable with hue / saturation / lightness sliders. Corners, text size, card size and
+  style, rail labels, and which sections appear are all adjustable, and a whole look can be copied
+  to the clipboard and pasted back or shared. See [Appearance](#appearance).
 - **Opening games.** Drag files or folders onto the window, use **Open Game…** (⌘O on macOS, Ctrl+O on Windows), or add
   folders in Settings. The console is detected from the extension, the header and the folder
   name. `.zip` and `.7z` archives open directly.
@@ -244,6 +252,7 @@ or with a controller.
 | Tab | What's there |
 |---|---|
 | General | Game folders, save locations, auto state on quit / resume, pause when inactive, data and BIOS folders |
+| Appearance | Theme, accent colour, every interface colour, corners, text size, card size and style, side rail labels, which library sections show, background glow, copy / paste / reset |
 | Video | Scaling (Integer / Aspect / Stretch), filter (Sharp / Smooth / CRT / Scanlines), internal resolution for 3D cores, FPS overlay, start in fullscreen |
 | Audio | Output device (system default), volume, mute, latency |
 | Controls | Controllers, keyboard and controller mapping, dead-zone, stick as D-pad, hotkey list |
@@ -252,6 +261,25 @@ or with a controller.
 
 Core-specific options (renderer, region, palette, …) are in the pause menu under **Core
 options**. They are saved per core.
+
+## Appearance
+
+Everything in **Settings → Appearance** applies immediately and is saved in `config.toml` under
+`[appearance]`.
+
+- **Theme.** Picking a theme resets custom colours. Daylight is a light theme; the rest are dark.
+- **Accent colour.** One of the swatches, or *Theme* for the theme's own accent. Hover and
+  "text on accent" colours follow it automatically.
+- **Colours.** Click any of the 20 interface colours (backgrounds, panels, cards, borders, text,
+  accents, call to action, status colours, glow) to edit it with the hue, saturation and lightness
+  sliders. A dot marks colours you changed; *Use theme colour* undoes one.
+- **Shape and size.** Sharp, rounded or round corners; text from 85 % to 130 %; small, medium or
+  large cards; *Poster* cards (title over the art) or *Classic* (title underneath).
+- **Layout.** Labels in the side rail, and on/off switches for the featured banner, *Continue
+  playing*, console cards, the details panel (wide windows only; also the ◨ button in the top
+  bar) and the background glow.
+- **Share and reset.** *Copy* puts the whole look on the clipboard as text; *Paste* applies a look
+  copied that way; *Reset* returns to Midnight with the default layout.
 
 ## Troubleshooting
 

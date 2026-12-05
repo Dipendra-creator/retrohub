@@ -7,7 +7,9 @@ use crate::widgets::*;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use retro_common::bios;
-use retro_common::config::{InputConfig, RetroButton, ScaleMode, ShaderMode};
+use retro_common::config::{
+    AppearanceConfig, CardSize, CardStyle, CornerStyle, InputConfig, RetroButton, ScaleMode, ShaderMode,
+};
 use retro_common::system::{SystemId, BIOS};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -16,7 +18,15 @@ type Setter = SelectFn;
 
 impl RetroHub {
     pub fn render_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let mut tabs = div().flex().gap_1();
+        let mut tabs = div()
+            .flex()
+            .flex_wrap()
+            .gap(px(3.))
+            .p(px(3.))
+            .rounded(r_lg())
+            .bg(c(PANEL_2))
+            .border_1()
+            .border_color(c(BORDER));
         for (i, tab) in SettingsTab::ALL.into_iter().enumerate() {
             let active = tab == self.settings_tab;
             tabs = tabs.child(
@@ -24,14 +34,20 @@ impl RetroHub {
                     .id(("tab", i))
                     .px_3()
                     .py(px(6.))
-                    .rounded_md()
+                    .rounded(r_md())
                     .text_sm()
                     .cursor_pointer()
-                    .when(active, |d| d.bg(c(PANEL_2)).text_color(c(TEXT)))
-                    .when(!active, |d| d.text_color(c(TEXT_DIM)).hover(|s| s.bg(c(PANEL_2))))
+                    .when(active, |d| {
+                        d.bg(c(ACCENT))
+                            .text_color(c(ON_ACCENT))
+                            .font_weight(FontWeight::MEDIUM)
+                            .shadow(glow(ACCENT, 0.35, 12.0, 0.0))
+                    })
+                    .when(!active, |d| d.text_color(c(TEXT_DIM)).hover(|s| s.bg(c(CARD_HOVER)).text_color(c(TEXT))))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.settings_tab = tab;
                         this.capture = None;
+                        this.color_edit = None;
                         cx.notify();
                     }))
                     .child(tab.label()),
@@ -40,6 +56,7 @@ impl RetroHub {
 
         let content = match self.settings_tab {
             SettingsTab::General => self.settings_general(cx).into_any_element(),
+            SettingsTab::Appearance => self.settings_appearance(cx).into_any_element(),
             SettingsTab::Video => self.settings_video(cx).into_any_element(),
             SettingsTab::Audio => self.settings_audio(cx).into_any_element(),
             SettingsTab::Input => self.settings_input(window, cx).into_any_element(),
@@ -54,21 +71,21 @@ impl RetroHub {
             .child(
                 div()
                     .flex()
+                    .flex_wrap()
                     .items_center()
-                    .justify_between()
-                    .px_6()
-                    .pt_4()
-                    .pb_3()
-                    .border_b_1()
-                    .border_color(c(BORDER))
+                    .gap_4()
+                    .px(px(28.))
+                    .pt(px(22.))
+                    .pb(px(16.))
                     .child(
                         div()
                             .flex()
-                            .items_center()
-                            .gap_4()
-                            .child(div().text_xl().font_weight(FontWeight::SEMIBOLD).child("Settings"))
-                            .child(tabs),
+                            .flex_col()
+                            .child(div().text_2xl().font_weight(FontWeight::BOLD).child("Settings"))
+                            .child(div().text_xs().text_color(c(TEXT_FAINT)).child("Changes apply right away")),
                     )
+                    .child(tabs)
+                    .child(div().flex_1())
                     .child(button(
                         "settings-done",
                         if self.game.is_some() { "Back to game" } else { "Done" },
@@ -81,9 +98,519 @@ impl RetroHub {
                     .id("settings-scroll")
                     .flex_1()
                     .overflow_y_scroll()
-                    .px_6()
+                    .px(px(28.))
                     .pb_8()
-                    .child(div().max_w(px(820.)).child(content)),
+                    .child(div().max_w(px(860.)).child(content)),
+            )
+    }
+
+    /// Edit the appearance and apply it.
+    fn appearance(&mut self, cx: &mut Context<Self>, f: impl FnOnce(&mut AppearanceConfig)) {
+        f(&mut self.config.appearance);
+        self.page_key = 0;
+        self.apply_config();
+        cx.notify();
+    }
+
+    fn settings_appearance(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let a = self.config.appearance.clone();
+
+        // Themes.
+        let mut presets = div().flex().flex_wrap().gap_3();
+        for (i, p) in PRESETS.iter().enumerate() {
+            let pal = p.palette;
+            let at = |t: u32| pal[(t - BG) as usize];
+            let active = a.theme == p.id && a.accent.is_none() && a.colors.is_empty();
+            let current = a.theme == p.id;
+            let id = p.id;
+            presets = presets.child(
+                div()
+                    .id(("preset", i))
+                    .w(px(196.))
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .p(px(8.))
+                    .rounded(r_lg())
+                    .bg(c(PANEL))
+                    .border_2()
+                    .border_color(if current { c(ACCENT) } else { ca(BORDER, 0.6) })
+                    .when(current, |d| d.shadow(glow(ACCENT, 0.3, 14.0, 0.0)))
+                    .cursor_pointer()
+                    .hover(|s| s.border_color(ca(ACCENT, 0.6)))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.color_edit = None;
+                        this.appearance(cx, |a| {
+                            a.theme = id.to_string();
+                            a.accent = None;
+                            a.colors.clear();
+                        });
+                    }))
+                    // A miniature of the layout in the theme's colours.
+                    .child(
+                        div()
+                            .h(px(92.))
+                            .rounded(r_md())
+                            .overflow_hidden()
+                            .flex()
+                            .gap(px(5.))
+                            .p(px(5.))
+                            .bg(rgb(at(BG)))
+                            .child(
+                                div()
+                                    .w(px(16.))
+                                    .flex()
+                                    .flex_col()
+                                    .gap(px(4.))
+                                    .child(div().size(px(16.)).rounded(px(4.)).bg(rgb(at(ACCENT))))
+                                    .child(div().size(px(16.)).rounded(px(4.)).bg(rgb(at(PANEL_2))))
+                                    .child(div().size(px(16.)).rounded(px(4.)).bg(rgb(at(PANEL_2)))),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .rounded(px(5.))
+                                    .bg(rgb(at(SURFACE)))
+                                    .p(px(5.))
+                                    .flex()
+                                    .flex_col()
+                                    .gap(px(4.))
+                                    .child(
+                                        div()
+                                            .h(px(28.))
+                                            .rounded(px(4.))
+                                            .bg(linear_gradient(
+                                                120.0,
+                                                linear_color_stop(rgb(at(ACCENT)), 0.0),
+                                                linear_color_stop(rgb(at(ACCENT_2)), 1.0),
+                                            ))
+                                            .flex()
+                                            .items_end()
+                                            .p(px(3.))
+                                            .child(div().w(px(18.)).h(px(6.)).rounded_full().bg(rgb(at(HOT)))),
+                                    )
+                                    .child(div().flex().gap(px(4.)).children(
+                                        (0..4).map(|_| div().flex_1().h(px(34.)).rounded(px(3.)).bg(rgb(at(CARD)))),
+                                    )),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(p.name))
+                            .when(active, |d| d.child(chip("active", ACCENT)))
+                            .when(current && !active, |d| d.child(chip("customized", ACCENT_2))),
+                    ),
+            );
+        }
+
+        // Accent.
+        const ACCENTS: [u32; 14] = [
+            0x4a7dff, 0x6366f1, 0x8b5cf6, 0xd946ef, 0xec4899, 0xf43f5e, 0xff6b35, 0xf5a524, 0xfacc15, 0x84cc16,
+            0x22c55e, 0x14b8a6, 0x22b8e6, 0xe2e8f0,
+        ];
+        let theme_accent = preset(&a.theme).palette[(ACCENT - BG) as usize];
+        let current_accent = a.accent.as_deref().and_then(parse_hex);
+        let swatch = |id: (&'static str, usize), color: u32, active: bool| {
+            div()
+                .id(id)
+                .size(px(30.))
+                .rounded_full()
+                .bg(rgb(color))
+                .border_2()
+                .border_color(if active { c(TEXT) } else { ca(0x000000, 0.0) })
+                .when(active, |d| d.shadow(glow(color, 0.6, 12.0, 0.0)))
+                .cursor_pointer()
+                .hover(|s| s.border_color(ca(TEXT, 0.6)))
+        };
+        let mut accents = div().flex().flex_wrap().items_center().gap_2().child(
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .pr_2()
+                .child(swatch(("accent-theme", 0), theme_accent, current_accent.is_none()).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        this.color_edit = None;
+                        this.appearance(cx, |a| {
+                            a.accent = None;
+                            a.colors.remove("accent");
+                        })
+                    },
+                )))
+                .child(div().text_xs().text_color(c(TEXT_FAINT)).child("Theme")),
+        );
+        for (i, color) in ACCENTS.into_iter().enumerate() {
+            accents = accents.child(swatch(("accent", i), color, current_accent == Some(color)).on_click(cx.listener(
+                move |this, _, _, cx| {
+                    this.color_edit = None;
+                    this.appearance(cx, |a| {
+                        a.accent = Some(hex_string(color));
+                        a.colors.remove("accent");
+                    })
+                },
+            )));
+        }
+
+        // Every colour, editable.
+        let mut colors = div().flex().flex_wrap().gap_2();
+        for (i, (name, label)) in TOKENS.iter().enumerate() {
+            let token = BG + i as u32;
+            let value = resolve(token);
+            let custom = a.colors.contains_key(*name) || (*name == "accent" && a.accent.is_some());
+            let editing = self.color_edit.map(|e| e.token) == Some(i);
+            colors = colors.child(
+                div()
+                    .id(("color", i))
+                    .w(px(206.))
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .p(px(6.))
+                    .rounded(r_md())
+                    .bg(c(PANEL))
+                    .border_1()
+                    .border_color(if editing { c(ACCENT) } else { ca(BORDER, 0.6) })
+                    .cursor_pointer()
+                    .hover(|s| s.border_color(ca(ACCENT, 0.6)))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if this.color_edit.map(|e| e.token) == Some(i) {
+                            this.color_edit = None;
+                        } else {
+                            let (h, s, l) = hex_to_hsl(value);
+                            this.color_edit = Some(ColorEdit { token: i, h, s, l });
+                        }
+                        cx.notify();
+                    }))
+                    .child(
+                        div()
+                            .flex_none()
+                            .size(px(26.))
+                            .rounded(r_sm())
+                            .bg(rgb(value))
+                            .border_1()
+                            .border_color(ca(TEXT, 0.2)),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .child(div().text_xs().truncate().child(*label))
+                            .child(div().text_xs().text_color(c(TEXT_FAINT)).child(hex_string(value))),
+                    )
+                    .when(custom, |d| d.child(div().size(px(6.)).rounded_full().bg(c(ACCENT_2)))),
+            );
+        }
+        let editor = self.color_edit.map(|e| self.color_editor(e, cx).into_any_element());
+
+        // Shape and size.
+        let corners = [CornerStyle::Sharp, CornerStyle::Rounded, CornerStyle::Round];
+        let sizes = [CardSize::Small, CardSize::Medium, CardSize::Large];
+        let styles = [CardStyle::Poster, CardStyle::Classic];
+        let pick = |cx: &mut Context<Self>, f: fn(&mut AppearanceConfig, usize)| -> SelectFn {
+            let weak = cx.weak_entity();
+            Rc::new(move |i, _, cx| {
+                let _ = weak.update(cx, |this, cx| this.appearance(cx, |a| f(a, i)));
+            })
+        };
+        let scale = a.font_scale();
+        let rail_labels = Self::flag(
+            "ap-rail",
+            "Labels in the side rail",
+            "Show names next to the icons on the left.",
+            a.rail_labels,
+            cx,
+            |a| a.rail_labels = !a.rail_labels,
+        );
+        let hero = Self::flag(
+            "ap-hero",
+            "Featured banner",
+            "The large banner with your last played game.",
+            a.show_hero,
+            cx,
+            |a| a.show_hero = !a.show_hero,
+        );
+        let cont =
+            Self::flag("ap-cont", "Continue playing", "A row of recently played games.", a.show_continue, cx, |a| {
+                a.show_continue = !a.show_continue
+            });
+        let cons = Self::flag(
+            "ap-cons",
+            "Console cards",
+            "A row of the consoles in your library.",
+            a.show_consoles,
+            cx,
+            |a| a.show_consoles = !a.show_consoles,
+        );
+        let det = Self::flag(
+            "ap-det",
+            "Details panel",
+            "Selected game on the right (on wide windows).",
+            a.show_details,
+            cx,
+            |a| a.show_details = !a.show_details,
+        );
+        let glow_row =
+            Self::flag("ap-glow", "Background glow", "Soft coloured light behind the panels.", a.glow, cx, |a| {
+                a.glow = !a.glow
+            });
+
+        div()
+            .flex()
+            .flex_col()
+            .child(section_title("Theme"))
+            .child(div().pb_2().text_xs().text_color(c(TEXT_FAINT)).child("Picking a theme clears custom colours."))
+            .child(presets)
+            .child(section_title("Accent colour"))
+            .child(accents)
+            .child(section_title("Colours"))
+            .child(
+                div()
+                    .pb_2()
+                    .text_xs()
+                    .text_color(c(TEXT_FAINT))
+                    .child("Click a colour to change it. A dot marks colours you changed."),
+            )
+            .child(colors)
+            .children(editor)
+            .child(section_title("Shape & size"))
+            .child(setting_row(
+                "Corners",
+                None,
+                segmented(
+                    "ap-corners",
+                    &["Sharp", "Rounded", "Round"],
+                    corners.iter().position(|x| *x == a.corners).unwrap_or(1),
+                    pick(cx, |a, i| a.corners = [CornerStyle::Sharp, CornerStyle::Rounded, CornerStyle::Round][i]),
+                ),
+            ))
+            .child(setting_row(
+                "Text size",
+                None,
+                stepper(
+                    "ap-font",
+                    format!("{}%", (scale * 100.0).round()),
+                    cx.listener(|this, _, _, cx| {
+                        this.appearance(cx, |a| {
+                            a.font_scale = (a.font_scale() - 0.05).max(AppearanceConfig::FONT_SCALE_MIN)
+                        })
+                    }),
+                    cx.listener(|this, _, _, cx| {
+                        this.appearance(cx, |a| {
+                            a.font_scale = (a.font_scale() + 0.05).min(AppearanceConfig::FONT_SCALE_MAX)
+                        })
+                    }),
+                ),
+            ))
+            .child(setting_row(
+                "Game cards",
+                None,
+                segmented(
+                    "ap-card-size",
+                    &["Small", "Medium", "Large"],
+                    sizes.iter().position(|x| *x == a.card_size).unwrap_or(1),
+                    pick(cx, |a, i| a.card_size = [CardSize::Small, CardSize::Medium, CardSize::Large][i]),
+                ),
+            ))
+            .child(setting_row(
+                "Card style",
+                Some("Poster puts the title over the artwork."),
+                segmented(
+                    "ap-card-style",
+                    &["Poster", "Classic"],
+                    styles.iter().position(|x| *x == a.card_style).unwrap_or(0),
+                    pick(cx, |a, i| a.card_style = [CardStyle::Poster, CardStyle::Classic][i]),
+                ),
+            ))
+            .child(section_title("Layout"))
+            .child(rail_labels)
+            .child(hero)
+            .child(cont)
+            .child(cons)
+            .child(det)
+            .child(glow_row)
+            .child(section_title("Share & reset"))
+            .child(setting_row(
+                "Copy or paste a theme",
+                Some("Copies your whole appearance as text, to keep or share. Paste reads it back from the clipboard."),
+                div()
+                    .flex()
+                    .gap_2()
+                    .child(button(
+                        "ap-copy",
+                        "Copy",
+                        Kind::Secondary,
+                        cx.listener(|this, _, _, cx| {
+                            cx.write_to_clipboard(ClipboardItem::new_string(this.config.appearance.to_text()));
+                            this.toast("Theme copied to the clipboard", ToastKind::Success);
+                            cx.notify();
+                        }),
+                    ))
+                    .child(button(
+                        "ap-paste",
+                        "Paste",
+                        Kind::Secondary,
+                        cx.listener(|this, _, _, cx| {
+                            let text = cx.read_from_clipboard().and_then(|c| c.text()).unwrap_or_default();
+                            match AppearanceConfig::from_text(&text) {
+                                Some(a) => {
+                                    this.color_edit = None;
+                                    this.appearance(cx, |cur| *cur = a);
+                                    this.toast("Theme applied", ToastKind::Success);
+                                }
+                                None => this.toast("The clipboard doesn't hold a RetroHub theme", ToastKind::Error),
+                            }
+                            cx.notify();
+                        }),
+                    )),
+            ))
+            .child(setting_row(
+                "Reset appearance",
+                Some("Back to the Midnight theme with default sizes and sections."),
+                button(
+                    "ap-reset",
+                    "Reset",
+                    Kind::Danger,
+                    cx.listener(|this, _, _, cx| {
+                        this.color_edit = None;
+                        this.appearance(cx, |a| *a = AppearanceConfig::default());
+                    }),
+                ),
+            ))
+    }
+
+    /// An on/off appearance setting.
+    fn flag(
+        id: &'static str,
+        title: &'static str,
+        desc: &'static str,
+        on: bool,
+        cx: &mut Context<Self>,
+        f: fn(&mut AppearanceConfig),
+    ) -> Div {
+        setting_row(title, Some(desc), toggle(id, on, cx.listener(move |this, _, _, cx| this.appearance(cx, f))))
+    }
+
+    /// Hue / saturation / lightness sliders for one colour.
+    fn color_editor(&mut self, e: ColorEdit, cx: &mut Context<Self>) -> impl IntoElement {
+        let (name, label) = TOKENS[e.token];
+        let value = hsl_to_hex(e.h, e.s, e.l);
+        let weak = cx.weak_entity();
+        let set = move |f: fn(&mut ColorEdit, f32)| -> SlideFn {
+            let weak = weak.clone();
+            Rc::new(move |v, _, cx| {
+                let _ = weak.update(cx, |this, cx| {
+                    let Some(mut e) = this.color_edit else { return };
+                    f(&mut e, v);
+                    this.color_edit = Some(e);
+                    let hex = hex_string(hsl_to_hex(e.h, e.s, e.l));
+                    let name = TOKENS[e.token].0;
+                    this.appearance(cx, |a| {
+                        if name == "accent" {
+                            a.accent = Some(hex);
+                        } else {
+                            a.colors.insert(name.to_string(), hex);
+                        }
+                    });
+                });
+            })
+        };
+        let hue_track = div().flex().children((0..6).map(|k| {
+            let h0 = k as f32 * 60.0;
+            div().flex_1().h_full().bg(linear_gradient(
+                90.0,
+                linear_color_stop(rgb(hsl_to_hex(h0, e.s.max(0.6), 0.5)), 0.0),
+                linear_color_stop(rgb(hsl_to_hex(h0 + 60.0, e.s.max(0.6), 0.5)), 1.0),
+            ))
+        }));
+        let sat_track = div().bg(linear_gradient(
+            90.0,
+            linear_color_stop(rgb(hsl_to_hex(e.h, 0.0, e.l)), 0.0),
+            linear_color_stop(rgb(hsl_to_hex(e.h, 1.0, e.l)), 1.0),
+        ));
+        let light_track = div()
+            .flex()
+            .child(div().flex_1().h_full().bg(linear_gradient(
+                90.0,
+                linear_color_stop(rgb(0x000000), 0.0),
+                linear_color_stop(rgb(hsl_to_hex(e.h, e.s, 0.5)), 1.0),
+            )))
+            .child(div().flex_1().h_full().bg(linear_gradient(
+                90.0,
+                linear_color_stop(rgb(hsl_to_hex(e.h, e.s, 0.5)), 0.0),
+                linear_color_stop(rgb(0xffffff), 1.0),
+            )));
+        let line = |title: &'static str, slider: Stateful<Div>| {
+            div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .child(div().w(px(84.)).text_xs().text_color(c(TEXT_DIM)).child(title))
+                .child(div().flex_1().child(slider))
+        };
+        let tok = e.token;
+        panel()
+            .mt_3()
+            .p_4()
+            .flex()
+            .gap_4()
+            .child(
+                div()
+                    .flex_none()
+                    .size(px(96.))
+                    .rounded(r_lg())
+                    .bg(rgb(value))
+                    .border_1()
+                    .border_color(ca(TEXT, 0.2))
+                    .shadow(glow(value, 0.45, 20.0, 0.0)),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).child(label))
+                            .child(div().text_xs().text_color(c(TEXT_FAINT)).child(hex_string(value)))
+                            .child(div().flex_1())
+                            .child(button(
+                                "ce-reset",
+                                "Use theme colour",
+                                Kind::Ghost,
+                                cx.listener(move |this, _, _, cx| {
+                                    this.appearance(cx, |a| {
+                                        if name == "accent" {
+                                            a.accent = None;
+                                        }
+                                        a.colors.remove(name);
+                                    });
+                                    let (h, s, l) = hex_to_hsl(resolve(BG + tok as u32));
+                                    this.color_edit = Some(ColorEdit { token: tok, h, s, l });
+                                    cx.notify();
+                                }),
+                            ))
+                            .child(button(
+                                "ce-done",
+                                "Done",
+                                Kind::Secondary,
+                                cx.listener(|this, _, _, cx| {
+                                    this.color_edit = None;
+                                    cx.notify();
+                                }),
+                            )),
+                    )
+                    .child(line("Hue", slider("ce-h", e.h / 360.0, hue_track, set(|e, v| e.h = v * 360.0))))
+                    .child(line("Saturation", slider("ce-s", e.s, sat_track, set(|e, v| e.s = v))))
+                    .child(line("Lightness", slider("ce-l", e.l, light_track, set(|e, v| e.l = v)))),
             )
     }
 
@@ -113,7 +640,7 @@ impl RetroHub {
                     .gap_2()
                     .px_3()
                     .py_2()
-                    .rounded_md()
+                    .rounded(r_md())
                     .bg(c(PANEL_2))
                     .child(div().flex_1().text_sm().truncate().child(d.display().to_string()))
                     .child(button(
@@ -755,7 +1282,7 @@ fn bind_button(id: impl Into<ElementId>, label: &str, capturing: bool) -> Statef
         .flex()
         .items_center()
         .px_2()
-        .rounded_md()
+        .rounded(r_md())
         .border_1()
         .text_sm()
         .cursor_pointer()

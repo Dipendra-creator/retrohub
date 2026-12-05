@@ -371,10 +371,120 @@ pub struct CoresConfig {
     pub options: BTreeMap<String, BTreeMap<String, String>>,
 }
 
+/// Corner rounding of panels, cards and buttons.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CornerStyle {
+    Sharp,
+    #[default]
+    Rounded,
+    Round,
+}
+
+/// Size of the game cards in the library.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CardSize {
+    Small,
+    #[default]
+    Medium,
+    Large,
+}
+
+/// How a game card shows its title.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CardStyle {
+    /// Tall artwork with the title over a gradient.
+    #[default]
+    Poster,
+    /// Artwork with the title underneath.
+    Classic,
+}
+
+/// Look of the app: theme, colours, shapes, sizes and which sections show.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppearanceConfig {
+    /// Built-in theme id (midnight, violet, ember, forest, ocean, crt, graphite, daylight).
+    pub theme: String,
+    /// Accent colour override, `#rrggbb`.
+    pub accent: Option<String>,
+    pub corners: CornerStyle,
+    /// Text size multiplier (0.85–1.3).
+    pub font_scale: f32,
+    pub card_size: CardSize,
+    pub card_style: CardStyle,
+    /// Show labels next to the icons in the side rail.
+    pub rail_labels: bool,
+    /// Featured game banner at the top of the library.
+    pub show_hero: bool,
+    /// Strip of console cards under the banner.
+    pub show_consoles: bool,
+    /// "Continue playing" row.
+    pub show_continue: bool,
+    /// Details panel for the selected game on the right.
+    pub show_details: bool,
+    /// Soft coloured glow behind the panels.
+    pub glow: bool,
+    /// Per-colour overrides, colour name → `#rrggbb` (see Settings → Appearance).
+    pub colors: BTreeMap<String, String>,
+}
+
+impl Default for AppearanceConfig {
+    fn default() -> Self {
+        Self {
+            theme: "midnight".into(),
+            accent: None,
+            corners: CornerStyle::Rounded,
+            font_scale: 1.0,
+            card_size: CardSize::Medium,
+            card_style: CardStyle::Poster,
+            rail_labels: false,
+            show_hero: true,
+            show_consoles: true,
+            show_continue: true,
+            show_details: true,
+            glow: true,
+            colors: BTreeMap::new(),
+        }
+    }
+}
+
+impl AppearanceConfig {
+    pub const FONT_SCALE_MIN: f32 = 0.85;
+    pub const FONT_SCALE_MAX: f32 = 1.3;
+
+    /// The appearance as text, to share a theme through the clipboard.
+    pub fn to_text(&self) -> String {
+        let mut s = String::from("# RetroHub theme\n");
+        s.push_str(&toml::to_string(self).unwrap_or_default());
+        s
+    }
+
+    /// Parse [`Self::to_text`] output (missing fields keep their defaults).
+    pub fn from_text(text: &str) -> Option<Self> {
+        let text = text.trim();
+        if !text.starts_with("# RetroHub theme") {
+            return None;
+        }
+        toml::from_str(text).ok()
+    }
+
+    pub fn font_scale(&self) -> f32 {
+        if self.font_scale.is_finite() {
+            self.font_scale.clamp(Self::FONT_SCALE_MIN, Self::FONT_SCALE_MAX)
+        } else {
+            1.0
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct Config {
     pub general: GeneralConfig,
+    pub appearance: AppearanceConfig,
     pub video: VideoConfig,
     pub audio: AudioConfig,
     pub window: WindowConfig,
@@ -444,6 +554,24 @@ mod tests {
         let back: Config = toml::from_str(&s).unwrap();
         assert_eq!(back.cores.preferred["psx"], "pcsx_rearmed");
         assert_eq!(back.input.keyboard["start"], "enter");
+    }
+
+    #[test]
+    fn appearance_roundtrip() {
+        let mut c = Config::default();
+        c.appearance.theme = "ember".into();
+        c.appearance.accent = Some("#22c3b0".into());
+        c.appearance.colors.insert("surface".into(), "#101010".into());
+        c.appearance.card_style = CardStyle::Classic;
+        c.appearance.font_scale = 9.0;
+        let s = toml::to_string_pretty(&c).unwrap();
+        let back: Config = toml::from_str(&s).unwrap();
+        assert_eq!(back.appearance, c.appearance);
+        assert_eq!(back.appearance.font_scale(), AppearanceConfig::FONT_SCALE_MAX);
+        assert_eq!(AppearanceConfig::from_text(&c.appearance.to_text()), Some(c.appearance.clone()));
+        assert_eq!(AppearanceConfig::from_text("theme = 1"), None);
+        let old: Config = toml::from_str("[general]\nsaves_next_to_rom = true\n").unwrap();
+        assert_eq!(old.appearance, AppearanceConfig::default());
     }
 
     #[test]

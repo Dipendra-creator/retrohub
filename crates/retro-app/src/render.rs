@@ -1,6 +1,7 @@
-//! Root view: layout, sidebar, toasts and dialogs.
+//! Root view: layout, side rail, toasts and dialogs.
 
 use crate::app::*;
+use crate::library_view::{OUTER, REVEAL_LABEL};
 use crate::theme::*;
 use crate::widgets::*;
 use gpui_kit::prelude::*;
@@ -8,17 +9,13 @@ use gpui_kit::*;
 use retro_common::system::SystemId;
 use std::collections::BTreeMap;
 
-/// The file manager's name in "Show in …".
-const REVEAL_LABEL: &str = if cfg!(target_os = "macos") { "Show in Finder" } else { "Show in Explorer" };
-
-pub const SIDEBAR_W: f32 = 232.0;
-
 impl Render for RetroHub {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if let Some((g, secs)) = self.pending_finish.take() {
             self.finish_game(g, secs, window, cx);
         }
         self.run_pending_nav(window, cx);
+        window.set_rem_size(px(16.0 * self.config.appearance.font_scale()));
 
         if let Some(g) = &self.game {
             let mut latest = None;
@@ -32,6 +29,7 @@ impl Render for RetroHub {
         }
 
         let in_game = self.game.is_some() && self.screen != Screen::Settings;
+        let glow_on = self.config.appearance.glow && !in_game;
         let body = if in_game {
             self.render_game(window, cx).into_any_element()
         } else {
@@ -39,11 +37,36 @@ impl Render for RetroHub {
                 Screen::Library => self.render_library(window, cx).into_any_element(),
                 Screen::Settings => self.render_settings(window, cx).into_any_element(),
             };
+            let details = self.details_shown(window);
             div()
+                .relative()
                 .size_full()
                 .flex()
-                .child(self.render_sidebar(cx))
-                .child(div().flex_1().h_full().min_w_0().child(main))
+                .child(self.render_rail(cx))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .h_full()
+                        .flex()
+                        .gap(px(OUTER))
+                        .py(px(OUTER))
+                        .pr(px(OUTER))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .h_full()
+                                .rounded(r_xl())
+                                .bg(c(SURFACE))
+                                .border_1()
+                                .border_color(ca(BORDER, 0.7))
+                                .when(glow_on, |d| d.shadow(glow(GLOW, 0.18, 40.0, 0.0)))
+                                .overflow_hidden()
+                                .child(main),
+                        )
+                        .when(details, |d| d.child(self.render_details(cx))),
+                )
                 .into_any_element()
         };
 
@@ -51,7 +74,10 @@ impl Render for RetroHub {
             .id("root")
             .size_full()
             .relative()
-            .bg(c(BG))
+            .overflow_hidden()
+            .when(in_game, |d| d.bg(c(0x000000)))
+            .when(!in_game && glow_on, |d| d.bg(gradient(150.0, mix(BG, GLOW, 0.2), BG)))
+            .when(!in_game && !glow_on, |d| d.bg(c(BG)))
             .text_color(c(TEXT))
             .track_focus(&self.focus)
             .key_context("RetroHub")
@@ -92,14 +118,96 @@ impl Render for RetroHub {
                 this.open_paths(&paths, window, cx);
             }))
             .drag_over::<ExternalPaths>(|style, _, _, _| style.border_2().border_color(c(ACCENT)))
+            // A soft second glow in the lower right.
+            .when(glow_on, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .right(px(-160.))
+                        .bottom(px(-160.))
+                        .size(px(320.))
+                        .rounded_full()
+                        .shadow(glow(ACCENT_2, 0.16, 220.0, 40.0)),
+                )
+            })
             .child(body)
             .child(self.render_toasts(in_game))
             .children(self.render_dialog(cx))
     }
 }
 
+/// One entry of the side rail.
+struct RailItem {
+    id: SharedString,
+    glyph: &'static str,
+    label: String,
+    count: Option<usize>,
+    active: bool,
+    /// Console colour: the tile is tinted with it.
+    tint: Option<u32>,
+}
+
 impl RetroHub {
-    fn render_sidebar(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn rail_item(&self, it: RailItem) -> Stateful<Div> {
+        let labels = self.config.appearance.rail_labels;
+        let tile = {
+            let t = div()
+                .flex_none()
+                .size(px(if labels { 34. } else { 48. }))
+                .rounded(r_lg())
+                .flex()
+                .items_center()
+                .justify_center()
+                .font_weight(FontWeight::BOLD);
+            let t = if it.tint.is_some() { t.text_xs() } else { t.text_lg() };
+            match (it.tint, it.active) {
+                (Some(color), true) => t
+                    .bg(gradient(135.0, lighten(color, 0.1), darken(color, 0.35)))
+                    .text_color(c(0xffffff))
+                    .shadow(glow(color, 0.55, 16.0, 0.0)),
+                (Some(color), false) => {
+                    t.bg(ca(color, 0.16)).border_1().border_color(ca(color, 0.35)).text_color(c(mix(color, TEXT, 0.45)))
+                }
+                (None, true) => t
+                    .bg(gradient(135.0, ACCENT, mix(ACCENT, ACCENT_2, 0.6)))
+                    .text_color(c(ON_ACCENT))
+                    .shadow(glow(ACCENT, 0.5, 16.0, 0.0)),
+                (None, false) => t.bg(c(PANEL_2)).border_1().border_color(ca(BORDER, 0.8)).text_color(c(TEXT_DIM)),
+            }
+            .child(it.glyph)
+        };
+        let row = div().id(it.id).flex_none().cursor_pointer();
+        if labels {
+            row.w_full()
+                .flex()
+                .items_center()
+                .gap_3()
+                .px_2()
+                .py(px(5.))
+                .rounded(r_lg())
+                .when(it.active, |d| d.bg(ca(ACCENT, 0.12)))
+                .when(!it.active, |d| d.hover(|s| s.bg(c(PANEL_2))))
+                .child(tile)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_sm()
+                        .text_color(c(if it.active { TEXT } else { TEXT_DIM }))
+                        .font_weight(if it.active { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
+                        .child(it.label),
+                )
+                .when_some(it.count, |d, n| d.child(div().text_xs().text_color(c(TEXT_FAINT)).child(n.to_string())))
+        } else {
+            row.relative().rounded(r_lg()).hover(|s| s.opacity(0.85)).child(tile).when(it.active, |d| {
+                d.child(div().absolute().left(px(-18.)).top(px(12.)).w(px(4.)).h(px(24.)).rounded_full().bg(c(ACCENT)))
+            })
+        }
+    }
+
+    fn render_rail(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let labels = self.config.appearance.rail_labels;
         let mut counts: BTreeMap<&'static str, (SystemId, usize)> = BTreeMap::new();
         for g in &self.library.games {
             counts.entry(g.system.name()).or_insert((g.system, 0)).1 += 1;
@@ -108,37 +216,27 @@ impl RetroHub {
         let recent = self.library.games.iter().filter(|g| g.last_played.is_some()).count();
         let favs = self.library.games.iter().filter(|g| g.favorite).count();
         let on_library = self.screen == Screen::Library;
-
-        let item = |id: SharedString, label: String, count: Option<usize>, dot: Option<u32>, active: bool| {
-            div()
-                .id(id)
-                .flex()
-                .items_center()
-                .gap_2()
-                .px_3()
-                .py(px(6.))
-                .mx_2()
-                .rounded_md()
-                .text_sm()
-                .cursor_pointer()
-                .when(active, |d| d.bg(c(PANEL_2)).text_color(c(TEXT)))
-                .when(!active, |d| d.text_color(c(TEXT_DIM)).hover(|s| s.bg(c(PANEL_2))))
-                .when_some(dot, |d, color| d.child(div().size(px(8.)).rounded_full().bg(c(color))))
-                .child(div().flex_1().truncate().child(label))
-                .when_some(count, |d, n| d.child(div().text_xs().text_color(c(TEXT_FAINT)).child(n.to_string())))
+        let nav = |id: &'static str, glyph, label: &str, count, section: Section| RailItem {
+            id: id.into(),
+            glyph,
+            label: label.into(),
+            count: Some(count),
+            active: on_library && self.section == section,
+            tint: None,
         };
 
-        let mut systems = div().flex().flex_col().gap(px(1.));
+        let mut systems = div().flex().flex_col().gap_2().when(!labels, |d| d.items_center());
         for (name, (sys, n)) in counts {
-            let active = on_library && self.section == Section::System(sys);
+            let def = sys.def();
             systems = systems.child(
-                item(
-                    SharedString::from(format!("sys-{}", sys.slug())),
-                    name.to_string(),
-                    Some(n),
-                    Some(sys.def().color),
-                    active,
-                )
+                self.rail_item(RailItem {
+                    id: SharedString::from(format!("sys-{}", sys.slug())),
+                    glyph: def.short,
+                    label: name.to_string(),
+                    count: Some(n),
+                    active: on_library && self.section == Section::System(sys),
+                    tint: Some(def.color),
+                })
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.section = Section::System(sys);
                     this.selected = None;
@@ -147,132 +245,135 @@ impl RetroHub {
             );
         }
 
+        let logo = div()
+            .flex()
+            .items_center()
+            .gap_3()
+            .child(
+                div()
+                    .size(px(48.))
+                    .rounded(r_lg())
+                    .bg(gradient(135.0, ACCENT, ACCENT_2))
+                    .shadow(glow(ACCENT, 0.55, 20.0, 0.0))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_xl()
+                    .font_weight(FontWeight::BLACK)
+                    .text_color(c(ON_ACCENT))
+                    .child("R"),
+            )
+            .when(labels, |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .child(div().text_lg().font_weight(FontWeight::BOLD).child("RetroHub"))
+                        .child(div().text_xs().text_color(c(TEXT_FAINT)).child(format!("{total} games"))),
+                )
+            });
+
+        let mut bottom = div().flex().flex_col().gap_2().when(!labels, |d| d.items_center());
+        if let Some(g) = &self.game {
+            let title = g.title.clone();
+            bottom = bottom.child(
+                self.rail_item(RailItem {
+                    id: "back-to-game".into(),
+                    glyph: "▶",
+                    label: format!("Back to {title}"),
+                    count: None,
+                    active: true,
+                    tint: Some(resolve(HOT)),
+                })
+                .on_click(cx.listener(|this, _, window, cx| this.leave_settings(window, cx))),
+            );
+        }
+        bottom = bottom
+            .child(
+                self.rail_item(RailItem {
+                    id: "open-game".into(),
+                    glyph: "＋",
+                    label: "Open game…".into(),
+                    count: None,
+                    active: false,
+                    tint: None,
+                })
+                .on_click(cx.listener(|this, _, window, cx| this.pick_and_open(window, cx))),
+            )
+            .child(
+                self.rail_item(RailItem {
+                    id: "nav-settings".into(),
+                    glyph: "⚙",
+                    label: "Settings".into(),
+                    count: None,
+                    active: self.screen == Screen::Settings,
+                    tint: None,
+                })
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.screen = Screen::Settings;
+                    cx.notify();
+                })),
+            );
+
         div()
-            .w(px(SIDEBAR_W))
+            .w(px(self.rail_w()))
             .flex_none()
             .h_full()
             .flex()
             .flex_col()
-            .bg(c(PANEL))
-            .border_r_1()
-            .border_color(c(BORDER))
+            .gap_4()
+            .py(px(OUTER + 6.))
+            .when(labels, |d| d.px_3())
+            .when(!labels, |d| d.items_center())
+            .child(logo)
             .child(
                 div()
-                    .px_5()
-                    .pt_5()
-                    .pb_4()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(
-                        div()
-                            .size(px(26.))
-                            .rounded_md()
-                            .bg(c(ACCENT))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .text_sm()
-                            .font_weight(FontWeight::BOLD)
-                            .child("R"),
-                    )
-                    .child(div().text_lg().font_weight(FontWeight::BOLD).child("RetroHub")),
-            )
-            .child(
-                div()
-                    .id("sidebar-scroll")
-                    .flex_1()
-                    .overflow_y_scroll()
                     .flex()
                     .flex_col()
-                    .gap(px(1.))
-                    .child(section_title("Library").px_5())
-                    .child(
-                        item(
-                            "nav-all".into(),
-                            "All games".into(),
-                            Some(total),
-                            None,
-                            on_library && self.section == Section::All,
-                        )
-                        .on_click(cx.listener(|this, _, window, cx| {
+                    .gap_2()
+                    .w_full()
+                    .when(!labels, |d| d.items_center())
+                    .child(self.rail_item(nav("nav-all", "⌂", "Home", total, Section::All)).on_click(cx.listener(
+                        |this, _, window, cx| {
                             this.section = Section::All;
+                            this.query.clear();
                             this.leave_settings(window, cx);
-                        })),
-                    )
-                    .child(
-                        item(
-                            "nav-recent".into(),
-                            "Recently played".into(),
-                            Some(recent),
-                            None,
-                            on_library && self.section == Section::Recent,
-                        )
-                        .on_click(cx.listener(|this, _, window, cx| {
+                        },
+                    )))
+                    .child(self.rail_item(nav("nav-recent", "◷", "Recently played", recent, Section::Recent)).on_click(
+                        cx.listener(|this, _, window, cx| {
                             this.section = Section::Recent;
                             this.leave_settings(window, cx);
-                        })),
-                    )
-                    .child(
-                        item(
-                            "nav-fav".into(),
-                            "Favorites".into(),
-                            Some(favs),
-                            None,
-                            on_library && self.section == Section::Favorites,
-                        )
-                        .on_click(cx.listener(|this, _, window, cx| {
+                        }),
+                    ))
+                    .child(self.rail_item(nav("nav-fav", "★", "Favorites", favs, Section::Favorites)).on_click(
+                        cx.listener(|this, _, window, cx| {
                             this.section = Section::Favorites;
                             this.leave_settings(window, cx);
-                        })),
-                    )
-                    .when(total > 0, |d| d.child(section_title("Consoles").px_5()).child(systems)),
+                        }),
+                    )),
             )
+            .child(div().mx_auto().w(px(if labels { 172. } else { 32. })).h(px(1.)).bg(ca(BORDER, 0.9)).flex_none())
+            .when(labels && total > 0, |d| {
+                d.child(
+                    div().px_2().text_xs().font_weight(FontWeight::BOLD).text_color(c(TEXT_FAINT)).child("CONSOLES"),
+                )
+            })
             .child(
                 div()
-                    .p_3()
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .border_t_1()
-                    .border_color(c(BORDER))
-                    .when(self.game.is_some(), |d| {
-                        let title = self.game.as_ref().map(|g| g.title.clone()).unwrap_or_default();
-                        d.child(
-                            button(
-                                "back-to-game",
-                                format!("▶  Back to {title}"),
-                                Kind::Primary,
-                                cx.listener(|this, _, window, cx| {
-                                    this.leave_settings(window, cx);
-                                }),
-                            )
-                            .w_full()
-                            .truncate(),
-                        )
-                    })
-                    .child(
-                        button(
-                            "open-game",
-                            "Open game…",
-                            Kind::Secondary,
-                            cx.listener(|this, _, window, cx| this.pick_and_open(window, cx)),
-                        )
-                        .w_full(),
-                    )
-                    .child(
-                        item("nav-settings".into(), "⚙  Settings".into(), None, None, self.screen == Screen::Settings)
-                            .mx_0()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.screen = Screen::Settings;
-                                cx.notify();
-                            })),
-                    ),
+                    .id("rail-scroll")
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .overflow_y_scroll()
+                    .when(!labels, |d| d.flex().flex_col().items_center())
+                    .child(systems),
             )
+            .child(bottom)
     }
 
     fn render_toasts(&self, in_game: bool) -> impl IntoElement {
-        let mut col = div().absolute().right_4().bottom_4().flex().flex_col().items_end().gap_2().max_w(px(460.));
+        let mut col = div().absolute().right_5().bottom_5().flex().flex_col().items_end().gap_2().max_w(px(460.));
         if in_game {
             col = col.right_3().bottom_3();
         }
@@ -287,20 +388,19 @@ impl RetroHub {
                     .id(("toast", i))
                     .flex()
                     .items_center()
-                    .gap_2()
-                    .px_3()
-                    .py_2()
-                    .rounded_lg()
-                    .bg(ca(0x1b1e29, 0.94))
+                    .gap_3()
+                    .pl_3()
+                    .pr_4()
+                    .py(px(10.))
+                    .rounded(r_lg())
+                    .bg(ca(PANEL, 0.97))
                     .border_1()
-                    .border_color(c(BORDER))
-                    .border_l_4()
-                    .shadow_lg()
+                    .border_color(ca(accent, 0.45))
+                    .shadow(glow(accent, 0.3, 24.0, 0.0))
                     .text_sm()
                     .text_color(c(TEXT))
-                    .child(div().size(px(6.)).rounded_full().bg(c(accent)).flex_none())
-                    .child(t.text.clone())
-                    .border_color(ca(accent, 0.7)),
+                    .child(div().w(px(4.)).h(px(18.)).rounded_full().bg(c(accent)).flex_none())
+                    .child(t.text.clone()),
             );
         }
         col
@@ -317,7 +417,7 @@ impl RetroHub {
                     .gap_2()
                     .text_sm()
                     .text_color(c(TEXT_DIM))
-                    .child(format!("RetroHub {} — a native libretro frontend for macOS.", env!("CARGO_PKG_VERSION")))
+                    .child(format!("RetroHub {} — a native libretro frontend for macOS and Windows.", env!("CARGO_PKG_VERSION")))
                     .child(format!("{} core(s) installed · {} game(s) in the library.", self.cores.cores.len(), self.library.games.len()))
                     .child(format!("Data folder: {}", self.paths.root.display()))
                     .child(
@@ -340,7 +440,7 @@ impl RetroHub {
                             .flex_col()
                             .gap(px(2.))
                             .p_2()
-                            .rounded_md()
+                            .rounded(r_md())
                             .bg(c(PANEL_2))
                             .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(m.system.name()))
                             .child(
@@ -538,7 +638,7 @@ impl RetroHub {
                                     .gap_2()
                                     .px_2()
                                     .py(px(5.))
-                                    .rounded_md()
+                                    .rounded(r_md())
                                     .cursor_pointer()
                                     .when(active, |d| d.bg(ca(ACCENT, 0.2)))
                                     .hover(|s| s.bg(c(PANEL_2)))
@@ -632,20 +732,20 @@ impl RetroHub {
                 .child(
                     div()
                         .id("dialog")
-                        .w(px(520.))
+                        .w(px(540.))
                         .max_w(relative(0.9))
                         .flex()
                         .flex_col()
                         .gap_4()
-                        .p_5()
-                        .rounded_xl()
-                        .bg(c(PANEL))
+                        .p_6()
+                        .rounded(r_xl())
+                        .bg(gradient(170.0, mix(PANEL, ACCENT, 0.06), PANEL))
                         .border_1()
-                        .border_color(c(BORDER))
-                        .shadow_lg()
+                        .border_color(ca(ACCENT, 0.3))
+                        .shadow(glow(ACCENT, 0.22, 48.0, 0.0))
                         // Clicks inside the panel must not close it.
                         .on_click(|_, _, cx| cx.stop_propagation())
-                        .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).child(title))
+                        .child(div().text_xl().font_weight(FontWeight::BOLD).child(title))
                         .child(body)
                         .child(div().flex().flex_wrap().justify_end().gap_2().children(buttons)),
                 )

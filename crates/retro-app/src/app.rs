@@ -61,6 +61,7 @@ impl SortMode {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SettingsTab {
     General,
+    Appearance,
     Video,
     Audio,
     Input,
@@ -69,8 +70,9 @@ pub enum SettingsTab {
 }
 
 impl SettingsTab {
-    pub const ALL: [SettingsTab; 6] = [
+    pub const ALL: [SettingsTab; 7] = [
         SettingsTab::General,
+        SettingsTab::Appearance,
         SettingsTab::Video,
         SettingsTab::Audio,
         SettingsTab::Input,
@@ -80,6 +82,7 @@ impl SettingsTab {
     pub fn label(self) -> &'static str {
         match self {
             SettingsTab::General => "General",
+            SettingsTab::Appearance => "Appearance",
             SettingsTab::Video => "Video",
             SettingsTab::Audio => "Audio",
             SettingsTab::Input => "Controls",
@@ -130,6 +133,17 @@ pub enum Dialog {
         alternatives: Vec<String>,
     },
     About,
+}
+
+/// The colour open in the Appearance editor, kept as HSL so hue survives
+/// while saturation or lightness pass through zero.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct ColorEdit {
+    /// Index into `theme::TOKENS`.
+    pub token: usize,
+    pub h: f32,
+    pub s: f32,
+    pub l: f32,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -244,7 +258,12 @@ pub struct RetroHub {
     pub query: String,
     pub selected: Option<String>,
     pub grid_cols: usize,
-    pub grid_scroll: UniformListScrollHandle,
+    /// The library page (banner, strips and the card grid) as one scrolling list.
+    pub page: ListState,
+    /// What the page list was last built for; a change resets it.
+    pub page_key: u64,
+    /// Colour being edited in Settings → Appearance.
+    pub color_edit: Option<ColorEdit>,
     pub settings_tab: SettingsTab,
     pub game: Option<RunningGame>,
     pub viewport: Rc<RefCell<ViewportState>>,
@@ -268,6 +287,7 @@ pub struct RetroHub {
 
 impl RetroHub {
     pub fn new(paths: AppPaths, config: Config, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        crate::theme::apply(&config.appearance);
         let input = InputManager::new(config.input.clone());
         let cores = CoreManager::scan(&paths.cores);
         log::info!("{} core(s) installed in {}", cores.cores.len(), paths.cores.display());
@@ -335,7 +355,9 @@ impl RetroHub {
             query: String::new(),
             selected: None,
             grid_cols: 5,
-            grid_scroll: UniformListScrollHandle::new(),
+            page: ListState::new(0, ListAlignment::Top, px(800.)),
+            page_key: 0,
+            color_edit: None,
             settings_tab: SettingsTab::General,
             game: None,
             viewport,
@@ -548,6 +570,7 @@ impl RetroHub {
 
     /// Settings changed in the UI: push them to the input thread / session.
     pub fn apply_config(&mut self) {
+        crate::theme::apply(&self.config.appearance);
         self.input.set_config(self.config.input.clone());
         self.viewport.borrow_mut().scale = self.config.video.scale_mode;
         if let Some(g) = &self.game {

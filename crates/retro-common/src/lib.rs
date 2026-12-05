@@ -19,7 +19,6 @@ pub mod library;
 pub mod mods;
 pub mod paths;
 pub mod romdb;
-mod scramble;
 pub mod starter;
 pub mod system;
 pub mod update;

@@ -509,9 +509,9 @@ pub struct UpdateConfig {
     pub auto_check: bool,
     /// GitHub repository (`owner/name`) the releases come from.
     pub repo: String,
-    /// GitHub token with read access to the releases, to use instead of the
-    /// one built into release builds. `RETROHUB_GITHUB_TOKEN` in the
-    /// environment takes precedence over both.
+    /// Optional GitHub token. The releases are public, so it is only needed
+    /// for a private fork, or to lift GitHub's limit of 60 checks an hour.
+    /// `RETROHUB_GITHUB_TOKEN` in the environment takes precedence.
     pub token: String,
     /// Unix time of the last automatic check.
     pub last_check: u64,
@@ -538,21 +538,16 @@ pub enum TokenSource {
     Environment,
     /// Pasted in Settings → Updates (`[updates] token`)
     Config,
-    /// Built into this copy by CI
-    BuiltIn,
 }
 
 impl UpdateConfig {
-    /// The token to use and where it came from: the environment, then the
-    /// config file, then the one built into release builds.
+    /// The token to use, if any, and where it came from: the environment,
+    /// then the config file.
     pub fn token_with_source(&self) -> Option<(String, TokenSource)> {
         if let Some(t) = std::env::var("RETROHUB_GITHUB_TOKEN").ok().filter(|t| !t.trim().is_empty()) {
             return Some((t.trim().to_string(), TokenSource::Environment));
         }
-        if !self.token.trim().is_empty() {
-            return Some((self.token.trim().to_string(), TokenSource::Config));
-        }
-        crate::update::built_in_token().map(|t| (t, TokenSource::BuiltIn))
+        (!self.token.trim().is_empty()).then(|| (self.token.trim().to_string(), TokenSource::Config))
     }
 
     pub fn effective_token(&self) -> Option<String> {
@@ -563,11 +558,10 @@ impl UpdateConfig {
         self.token_with_source().map(|(_, s)| s)
     }
 
-    /// The repository to read releases from (configs that still name the
-    /// source repository, as 0.2.0 wrote them, move to the releases one).
+    /// The repository to read releases from.
     pub fn effective_repo(&self) -> &str {
         let repo = self.repo.trim();
-        if repo.is_empty() || repo.eq_ignore_ascii_case(crate::update::LEGACY_REPO) {
+        if repo.is_empty() || repo.eq_ignore_ascii_case(crate::update::RETIRED_REPO) {
             crate::update::DEFAULT_REPO
         } else {
             repo

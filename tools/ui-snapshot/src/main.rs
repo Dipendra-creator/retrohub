@@ -265,8 +265,8 @@ fn main() -> anyhow::Result<()> {
                 tag: "v0.3.0".into(),
                 version: Version::parse("0.3.0").unwrap(),
                 name: "RetroHub v0.3.0".into(),
-                notes: "## What's new\n* Updates read from the releases repository with a built-in read-only token\n* `--update --force` reinstalls the latest version\n* New README with screenshots and diagrams".into(),
-                url: "https://github.com/Dipendra-creator/retrohub-releases/releases/tag/v0.3.0".into(),
+                notes: "## What's new\n* Brambleland, an original platformer built into RetroHub\n* Updates come straight from the public GitHub releases\n* `--update --force` reinstalls the latest version\n* New README with screenshots and diagrams".into(),
+                url: "https://github.com/Dipendra-creator/retrohub/releases/tag/v0.3.0".into(),
                 assets: vec![Asset { name: "RetroHub-0.3.0-macos-universal.zip".into(), api_url: "https://api.github.com/x".into(), size: 15_700_000, digest: None }],
             });
         })?;

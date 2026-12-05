@@ -67,8 +67,7 @@ fn curl(url: &str, accept: &str, token: Option<&str>, out: Option<&Path>) -> Res
         let code = err.split("error: ").nth(1).and_then(|s| s.trim().parse::<u16>().ok());
         bail!(match code {
             Some(404) if token.is_none() => {
-                "no release found. The releases are private, and this copy has no token: add one in Settings → Updates."
-                    .to_string()
+                "no release found (the repository has no published release, or is private).".to_string()
             }
             Some(404) => "no release found, or the token can't read the releases repository.".to_string(),
             Some(401) => "GitHub refused the token (it may have expired or been deleted).".to_string(),
@@ -313,7 +312,6 @@ pub fn cli(config: &retro_common::Config, args: &[String]) -> i32 {
         let source = match token.as_ref().map(|(_, s)| *s) {
             Some(retro_common::config::TokenSource::Environment) => "token from RETROHUB_GITHUB_TOKEN",
             Some(retro_common::config::TokenSource::Config) => "token from config.toml",
-            Some(retro_common::config::TokenSource::BuiltIn) => "built-in token",
             None => "no token",
         };
         let token = token.map(|(t, _)| t);

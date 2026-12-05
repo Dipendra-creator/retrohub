@@ -190,10 +190,8 @@ for each console, with download links for both platforms.
 
 **Download**
 
-Releases are published as GitHub releases, in
-[retrohub-releases](https://github.com/Dipendra-creator/retrohub-releases/releases) (downloads
-only) and on this repository's [Releases](https://github.com/Dipendra-creator/retrohub/releases)
-page. Both repositories are private, so you need to be signed in with access.
+Download the latest version from this repository's
+[Releases](https://github.com/Dipendra-creator/retrohub/releases) page.
 
 | | File | How to install |
 |---|---|---|
@@ -396,7 +394,7 @@ Everything in **Settings → Appearance** applies at once and is saved under `[a
 | Controls | Controllers, keyboard and controller mapping, dead-zone, stick as D-pad, hotkey list |
 | Cores | Preferred core per console, missing cores, reset core options |
 | BIOS | Every known BIOS file, with present / checksum status |
-| Updates | Installed version, check now, download and install, skip a version, automatic checks, token |
+| Updates | Installed version, check now, download and install, skip a version, automatic checks, optional token |
 
 ### Deleting games
 
@@ -467,7 +465,7 @@ prove it can be finished, and `--example bossbot` fights each guardian.
 
 ## Updates
 
-<img src="docs/media/update-flow.svg" alt="How updates reach RetroHub: release, build, publish, mirror, check, install" width="100%">
+<img src="docs/media/update-flow.svg" alt="How updates reach RetroHub: release, build, publish, check, install" width="100%">
 
 RetroHub looks for a new version when it starts (at most every six hours; you can turn this
 off). When there is one, an **⬆ Update** button appears in the top bar. **Settings → Updates**
@@ -477,16 +475,13 @@ Installing downloads the zip for your platform and checks its size and SHA-256 a
 GitHub recorded, and on macOS its code signature. Then it replaces the app and restarts it. A
 running game is stopped and saved first.
 
-- **Private releases.** The releases live in the private
-  [retrohub-releases](https://github.com/Dipendra-creator/retrohub-releases) repository, which
-  holds only the downloads, never source code. Release builds carry a **read-only token** for that
-  one repository, built in by CI from the `RETROHUB_UPDATE_TOKEN` secret and stored scrambled, so
-  updates work with no setup. The token can't read the source repository, so if someone pulled it
-  out of the app, all they could get is the downloads.
-- **Your own token.** To use a different token, copy it and press **Paste** in Settings →
-  Updates (it's kept in `config.toml`), or set `RETROHUB_GITHUB_TOKEN`. The environment variable
-  wins over a pasted token, and a pasted token wins over the built-in one. Tokens are only ever
-  sent to `api.github.com`, handed to `curl` on stdin, and never logged.
+- **Where updates come from.** The [releases](https://github.com/Dipendra-creator/retrohub/releases)
+  of this public repository, so updates need no account or token. Copies of 0.2.0 already look
+  here, so they find 0.3.0 and later on their own.
+- **A token, if you need one.** Only for a private fork, or if GitHub's limit of 60 checks an
+  hour is reached: copy a token and press **Paste** in Settings → Updates (it's kept in
+  `config.toml`), or set `RETROHUB_GITHUB_TOKEN`, which wins over a pasted one. Tokens are only
+  ever sent to `api.github.com`, handed to `curl` on stdin, and never logged.
 - **Where it works.** In the installed app: `RetroHub.app` on macOS (in /Applications or any
   folder you can write to) and the unzipped folder on Windows. A development build run with
   `cargo run` can't replace itself.
@@ -638,21 +633,8 @@ push and pull request, and packages both builds. To publish a version:
 ```
 
 The script bumps the version, commits, tags `v0.3.1` and pushes. Then it waits for CI to build
-both platforms and publish the GitHub release, and runs `scripts/mirror-release.sh v0.3.1`, which
-copies the zips to retrohub-releases and checks that the SHA-256s match. Installed copies offer
-the update from then on. It uses your `gh` login (`gh auth login`).
-
-**One-time setup: the update token.** CI builds the token in from the `RETROHUB_UPDATE_TOKEN`
-repository secret, and the release job stops if the secret is missing.
-
-1. [Create a fine-grained token](https://github.com/settings/personal-access-tokens/new?name=RetroHub%20updater&description=Built%20into%20RetroHub%20so%20it%20can%20read%20release%20downloads.&target_name=Dipendra-creator&expires_in=none&contents=read)
-   (the link pre-fills it). Under **Repository access**, choose **Only select repositories →
-   retrohub-releases**, and keep **Contents: Read-only**.
-2. Add it as the `RETROHUB_UPDATE_TOKEN` secret in **Settings → Secrets and variables →
-   Actions** of this repository.
-
-To replace the token, update the secret and publish a release. Copies with the old token update
-to it as long as the old token still works, so create the new token before deleting the old one.
+both platforms and publish the GitHub release with the macOS and Windows zips. Installed copies
+offer the update from then on. It uses your `gh` login (`gh auth login`).
 
 ---
 

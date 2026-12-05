@@ -34,9 +34,6 @@ jobs:
       - name: Test
         run: cargo test --workspace
       - name: Bundle RetroHub.app
-        env:
-          # Read-only token for the self-updater (built in, scrambled; see crates/retro-common/build.rs).
-          RETROHUB_UPDATE_TOKEN: ${{ secrets.RETROHUB_UPDATE_TOKEN }}
         run: ./scripts/bundle-mac.sh
       - name: Zip
         id: zip
@@ -67,8 +64,6 @@ jobs:
         run: cargo test --workspace
       - name: Package
         shell: pwsh
-        env:
-          RETROHUB_UPDATE_TOKEN: ${{ secrets.RETROHUB_UPDATE_TOKEN }}
         run: ./scripts/package-windows.ps1
       - uses: actions/upload-artifact@v4
         with:
@@ -84,14 +79,6 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Check the updater token
-        env:
-          HAS_TOKEN: ${{ secrets.RETROHUB_UPDATE_TOKEN != '' }}
-        run: |
-          if [ "$HAS_TOKEN" != "true" ]; then
-            echo "::error::The RETROHUB_UPDATE_TOKEN secret is missing, so these builds could not update themselves. Add it (README → Releases) and push the tag again."
-            exit 1
-          fi
       - uses: actions/download-artifact@v4
         with:
           path: artifacts

@@ -8,21 +8,12 @@ use std::cmp::Ordering;
 use std::io::Read;
 use std::path::Path;
 
-/// The repository RetroHub's release downloads are published in. It holds only
-/// the release zips (no source code), so the token built into release builds
-/// can be limited to it and can read nothing else.
-pub const DEFAULT_REPO: &str = "Dipendra-creator/retrohub-releases";
+/// The public repository whose GitHub releases carry RetroHub's downloads.
+pub const DEFAULT_REPO: &str = "Dipendra-creator/retrohub";
 
-/// Where 0.2.0 looked for releases; configs that still name it use
-/// [`DEFAULT_REPO`] instead.
-pub const LEGACY_REPO: &str = "Dipendra-creator/retrohub";
-
-/// The read-only GitHub token CI built into this copy (see `build.rs`), if any.
-pub fn built_in_token() -> Option<String> {
-    static DATA: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/update_token.bin"));
-    let token = String::from_utf8(crate::scramble::scramble(DATA)).ok()?;
-    (!token.trim().is_empty()).then(|| token.trim().to_string())
-}
+/// A private releases-only repository that unreleased 0.3.0 builds read from
+/// while the main one was private; configs naming it use [`DEFAULT_REPO`].
+pub const RETIRED_REPO: &str = "Dipendra-creator/retrohub-releases";
 
 /// `major.minor.patch`, with an optional pre-release tag (`0.3.0-beta.1`), which
 /// sorts before the plain version.
@@ -244,20 +235,6 @@ mod tests {
         }
         assert!(Release::from_github_json(r#"{"tag_name":"v1.0.0","draft":true}"#).is_err());
         assert!(Release::from_github_json(r#"{"message":"Not Found"}"#).is_err());
-    }
-
-    #[test]
-    fn scrambling_round_trips() {
-        let token = b"github_pat_0123456789abcdefABCDEF_xyz";
-        let scrambled = crate::scramble::scramble(token);
-        assert_ne!(&scrambled[..], &token[..]);
-        assert!(!String::from_utf8_lossy(&scrambled).contains("github_pat_"));
-        assert_eq!(crate::scramble::scramble(&scrambled), token);
-        // Local and test builds have none (CI sets RETROHUB_UPDATE_TOKEN only when packaging).
-        match std::env::var("RETROHUB_UPDATE_TOKEN") {
-            Ok(t) if !t.trim().is_empty() => assert_eq!(built_in_token().as_deref(), Some(t.trim())),
-            _ => assert!(built_in_token().is_none()),
-        }
     }
 
     #[test]

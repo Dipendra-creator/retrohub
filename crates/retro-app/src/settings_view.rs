@@ -1472,14 +1472,10 @@ impl RetroHub {
         let token_state = match source {
             Some(TokenSource::Environment) => chip("from RETROHUB_GITHUB_TOKEN", GOOD),
             Some(TokenSource::Config) => chip("pasted", GOOD),
-            Some(TokenSource::BuiltIn) => chip("built in", GOOD),
-            None => chip("not set", TEXT_FAINT),
+            None => chip("not needed", TEXT_FAINT),
         };
-        let token_help = if source == Some(TokenSource::BuiltIn) {
-            "This copy has a read-only token built in. Paste one only to replace it."
-        } else {
-            "The releases are private, so updates need a read-only token. Copy it, then press Paste."
-        };
+        let token_help = "Optional: the releases are public. A token is only needed for a private fork, \
+             or if GitHub's limit of 60 checks an hour is reached. Copy it, then press Paste.";
         let releases_url = format!("https://github.com/{repo}/releases");
 
         div()

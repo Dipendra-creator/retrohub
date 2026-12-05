@@ -479,13 +479,21 @@ impl RetroHub {
             }
         }
 
-        // First launch: put the bundled (freely redistributable) game in the
-        // library, once. If the user deletes it, it stays deleted.
-        if !this.config.general.starter_games_installed {
-            for path in retro_common::starter::install(&this.paths) {
+        // Put the bundled games (freely redistributable, or RetroHub's own)
+        // in the library once each: on first launch, and when an update adds
+        // one. A game the user deletes stays deleted.
+        let general = &this.config.general;
+        let have = if general.starter_games_installed {
+            general.starter_games_version.max(1)
+        } else {
+            general.starter_games_version
+        };
+        if have < retro_common::starter::LATEST {
+            for path in retro_common::starter::install(&this.paths, have) {
                 this.library.add_file(&path, None);
             }
             this.config.general.starter_games_installed = true;
+            this.config.general.starter_games_version = retro_common::starter::LATEST;
             this.mark_config_dirty();
             this.mark_library_dirty();
         }

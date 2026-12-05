@@ -130,6 +130,17 @@ Extensions: `.gcm`, `.gcz`, `.rvz`, `.wbfs`, `.ciso`, `.dol`, `.elf`, `.wad` (al
 |---|---|---|---|
 | Dolphin | `dolphin_libretro` | GameCube / Wii core (OpenGL). Uses OpenGL. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/dolphin_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/dolphin_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/dolphin_libretro.dll.zip) |
 
+### PlayStation (PS1)
+
+Extensions: `.cue`, `.chd`, `.pbp`, `.m3u`, `.ccd`, `.exe`, `.img`, `.mds`, `.ecm`, `.toc` (also inside `.zip` / `.7z`)
+
+| Core | File | Notes | Download (macOS arm64 · macOS x86_64 · Windows x64) |
+|---|---|---|---|
+| Beetle PSX HW | `mednafen_psx_hw_libretro` | Accurate PS1 core with OpenGL upscaling. Uses OpenGL. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/mednafen_psx_hw_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/mednafen_psx_hw_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/mednafen_psx_hw_libretro.dll.zip) |
+| PCSX ReARMed ✅ | `pcsx_rearmed_libretro` | Fast PS1 core with HLE BIOS fallback. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/pcsx_rearmed_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/pcsx_rearmed_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/pcsx_rearmed_libretro.dll.zip) |
+| SwanStation | `swanstation_libretro` | PS1 core based on DuckStation. Uses OpenGL. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/swanstation_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/swanstation_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/swanstation_libretro.dll.zip) |
+| Beetle PSX | `mednafen_psx_libretro` | Accurate PS1 core (software). | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/mednafen_psx_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/mednafen_psx_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/mednafen_psx_libretro.dll.zip) |
+
 ### PlayStation 2 (PS2)
 
 Extensions: `.iso`, `.chd`, `.cso`, `.bin` (also inside `.zip` / `.7z`)
@@ -365,6 +376,22 @@ Extensions: `.tzx`, `.z80`, `.sna`, `.szx`, `.scl`, `.trd` (also inside `.zip` /
 |---|---|---|---|
 | Fuse | `fuse_libretro` | ZX Spectrum core. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/fuse_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/fuse_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/fuse_libretro.dll.zip) |
 
+### MS-DOS (DOS)
+
+Extensions: `.exe`, `.com`, `.bat`, `.conf`, `.dosz`, `.zip`, `.iso`, `.img`, `.ima`, `.vhd`, `.jrc`, `.tc`, `.m3u` (also inside `.zip` / `.7z`)
+
+| Core | File | Notes | Download (macOS arm64 · macOS x86_64 · Windows x64) |
+|---|---|---|---|
+| DOSBox Pure | `dosbox_pure_libretro` | DOS core: runs .zip/.exe directly. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/dosbox_pure_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/dosbox_pure_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/dosbox_pure_libretro.dll.zip) |
+
+### RetroHub Originals (RH)
+
+Extensions: `.bramble`
+
+| Core | File | Notes | Download (macOS arm64 · macOS x86_64 · Windows x64) |
+|---|---|---|---|
+| Brambleland (built in) ✅ | built in | RetroHub's own platformer, part of the app. | Nothing to download: it is part of RetroHub. |
+
 ## Notes on specific consoles
 
 - **Nintendo 64.** On macOS, GLideN64 (Mupen64Plus-Next's OpenGL renderer) draws only a black
@@ -406,3 +433,4 @@ On macOS, with freely distributable homebrew; the only commercial game tried was
 | Mupen64Plus-Next | Sblobber64 — title renders; the core crashes when gameplay starts (core bug, RetroHub shows a dialog) |
 | PCSX ReARMed | Tetrade — played in the app (HLE BIOS) |
 | VICE x64 | Captain Cloudberry — boots to the loader (headless) |
+| Brambleland (built in) | every stage finished by the solver bot, each guardian beaten by the boss bot, played headless |

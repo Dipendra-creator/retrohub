@@ -6,7 +6,9 @@
 //! * [`options`]  – core options (v0, v1, v2)
 //! * [`session`]  – the emulator thread
 //! * [`manager`]  – installed-core discovery
+//! * [`builtin`]  – Brambleland, the game built into RetroHub, as a core
 
+pub mod builtin;
 pub mod callbacks;
 pub mod core;
 pub mod ffi;

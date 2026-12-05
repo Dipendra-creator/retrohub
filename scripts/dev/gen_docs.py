@@ -13,7 +13,7 @@ def strs(s):
     return re.findall(r'"([^"]*)"', s)
 
 systems = []
-for m in re.finditer(r'sys!\((\w+), "([^"]+)", "([^"]+)", "([^"]+)", "([^"]+)",\s*ext: \[([^\]]*)\], cores: \[([^\]]*)\]', src):
+for m in re.finditer(r'sys!\((\w+), "([^"]+)", "([^"]+)", "([^"]+)", "([^"]+)",\s*ext: \[([^\]]*)\],\s*cores: \[([^\]]*)\]', src):
     systems.append(dict(id=m[1], slug=m[2], name=m[3], short=m[4], maker=m[5], ext=strs(m[6]), cores=strs(m[7])))
 
 cores = {}
@@ -39,7 +39,11 @@ TESTED = {
     "mupen64plus_next": "Sblobber64 — title renders; the core crashes when gameplay starts (core bug, RetroHub shows a dialog)",
     "pcsx_rearmed": "Tetrade — played in the app (HLE BIOS)",
     "vice_x64": "Captain Cloudberry — boots to the loader (headless)",
+    "brambleland": "every stage finished by the solver bot, each guardian beaten by the boss bot, played headless",
 }
+
+# Cores that are part of RetroHub itself: nothing to download.
+BUILTIN = {"brambleland"}
 
 BB = "https://buildbot.libretro.com/nightly/apple/osx"
 BBW = "https://buildbot.libretro.com/nightly/windows/x86_64/latest"
@@ -104,7 +108,9 @@ w("")
 for s in systems:
     w(f"### {s['name']} ({s['short']})")
     w("")
-    w(f"Extensions: {', '.join('`.' + e + '`' for e in s['ext'])} (also inside `.zip` / `.7z`)")
+    builtin = all(cid in BUILTIN for cid in s["cores"])
+    inside = "" if builtin else " (also inside `.zip` / `.7z`)"
+    w(f"Extensions: {', '.join('`.' + e + '`' for e in s['ext'])}{inside}")
     w("")
     w("| Core | File | Notes | Download (macOS arm64 · macOS x86_64 · Windows x64) |")
     w("|---|---|---|---|")
@@ -113,6 +119,9 @@ for s in systems:
         f = f"{cid}_libretro.dylib"
         fw = f"{cid}_libretro.dll"
         mark = " ✅" if cid in TESTED else ""
+        if cid in BUILTIN:
+            w(f"| {c['name']}{mark} | built in | {c['notes']}. | Nothing to download: it is part of RetroHub. |")
+            continue
         hw = " Uses OpenGL." if c["hw"] and cid not in ("parallel_n64", "mupen64plus_next") else ""
         w(f"| {c['name']}{mark} | `{cid}_libretro` | {c['notes']}.{hw} | [arm64]({BB}/arm64/latest/{f}.zip) · [x86_64]({BB}/x86_64/latest/{f}.zip) · [x64]({BBW}/{fw}.zip) |")
     w("")

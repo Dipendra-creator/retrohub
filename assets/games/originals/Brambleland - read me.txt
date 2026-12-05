@@ -1,0 +1,22 @@
+Brambleland: Juni and the Sun Lanterns
+A RetroHub original.
+
+Baron Gnarl, a grumpy boar, has put out the four Sun Lanterns of
+Brambleland. Help Juni the fox run and jump through four worlds of three
+stages each (meadows, burrows, cloudtops and ember wastes), past the
+keep at the end of every world, and light the lanterns again.
+
+Controls (RetroPad; set your keys under Settings > Input):
+  D-pad        move, Down to crouch when big
+  B or A       jump (hold it to jump higher)
+  Y or X       run; throw sparks with an ember acorn
+  Start        pause
+
+Sunberries make Juni big, ember acorns let Juni throw sparks, a comet
+gives a few seconds of being untouchable, and a clover is an extra life.
+Collect 100 gems for another life. Touch the bell gate at the end of a
+stage; in a keep, beat its guardian and touch the lantern.
+
+Brambleland was written for RetroHub: its story, characters, stages, art,
+music and code are original. It is free software under the same license
+as RetroHub (GPL-3.0-or-later).

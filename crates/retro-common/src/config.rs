@@ -167,6 +167,9 @@ pub struct GeneralConfig {
     /// The bundled starter game has been copied into the library once (so
     /// deleting it keeps it deleted).
     pub starter_games_installed: bool,
+    /// The newest starter set already copied (`starter::LATEST`); games added
+    /// in later sets are copied once when RetroHub updates.
+    pub starter_games_version: u32,
 }
 
 impl Default for GeneralConfig {
@@ -180,6 +183,7 @@ impl Default for GeneralConfig {
             bios_report_shown: false,
             pause_on_focus_loss: false,
             starter_games_installed: false,
+            starter_games_version: 0,
         }
     }
 }

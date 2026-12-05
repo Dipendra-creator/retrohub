@@ -137,8 +137,9 @@ offers the console's other cores, without bringing RetroHub down.
 </table>
 
 Also: 48 kHz audio with dynamic rate control, drag-and-drop for files and folders, deleting
-games to the Trash or Recycle Bin, ⇧S screenshots, and a free game, *Concentration Room*, so
-the library isn't empty on first launch.
+games to the Trash or Recycle Bin, ⇧S screenshots, and two free games so the library isn't
+empty on first launch: *Concentration Room* (NES homebrew) and
+[*Brambleland*](#brambleland-a-retrohub-original), a platformer made for RetroHub and built into it.
 
 ### Consoles
 
@@ -148,7 +149,8 @@ NES, SNES, Nintendo 64, Game Boy / Color, Game Boy Advance, Nintendo DS, GameCub
 PS2 (optional), PSP, Genesis / Mega Drive, Master System, Game Gear, Sega CD, 32X, Saturn,
 Dreamcast, Atari 2600 / 7800 / Lynx / Jaguar, arcade (MAME / FBNeo), Neo Geo / Neo Geo CD,
 Neo Geo Pocket, PC Engine / TurboGrafx-16, Virtual Boy, WonderSwan, Commodore 64, Amiga, MSX,
-ColecoVision, Vectrex, 3DO, ZX Spectrum and DOS. [docs/cores.md](docs/cores.md) lists the cores
+ColecoVision, Vectrex, 3DO, ZX Spectrum, DOS, and *RetroHub Originals* (Brambleland, built in).
+[docs/cores.md](docs/cores.md) lists the cores
 for each console, with download links for both platforms.
 
 ---
@@ -424,6 +426,45 @@ find and test addresses.
 
 ---
 
+## Brambleland, a RetroHub original
+
+<div align="center">
+<img src="docs/media/brambleland.gif" alt="Juni the fox running and jumping through a meadow, a crystal cave, the cloudtops and the ember wastes" width="800">
+<br><sub>Four of the twelve stages, played by the level-checking bot through the real game.</sub>
+</div>
+
+*Brambleland: Juni and the Sun Lanterns* is a side-scrolling platformer made for RetroHub and
+built into it, so it needs no download or core. It's in the library under **RetroHub Originals**
+(RH) from the first launch, and existing libraries get it once with the update.
+
+Baron Gnarl, a grumpy boar, has put out the four Sun Lanterns. Juni the fox runs and jumps
+through four worlds of three stages each, with a guardian's keep at the end of every world:
+
+| World | Stages | Guardian |
+|---|---|---|
+| 1 · Meadow | Greenvale Meadow, Mossy Burrow, Bramble Keep | **Mudmaw**, a giant mud bulb that calls in mudlets |
+| 2 · Amber | Amber Hills, Crystal Hollow, Thornwall Fort | **Shellord**, a spiked snail that spins across the floor |
+| 3 · Sky | Cloudberry Heights, Treetop Trail, Gale Tower | **Stormwing**, a storm bird that drops feathers and dives |
+| 4 · Ember | Ember Wastes, Molten Depths, Gnarl's Citadel | **Baron Gnarl**, who throws acorns, stomps shockwaves and charges |
+
+Stomp mudlets, kick snail shells into other enemies, and dodge flitters, thornhogs, hoppers,
+cinders and falling stones. A **sunberry** makes Juni big, an **ember acorn** lets Juni throw
+sparks, a **comet** makes Juni untouchable for a while and a **clover** is an extra life, as are
+100 gems. Each stage has a checkpoint and ends at a bell gate. Controls: D-pad to move, **B** or
+**A** to jump (hold for height), **Y** or **X** to run and throw, Start to pause. Save states,
+fast-forward and screenshots work as for any console, and the battery save remembers the
+furthest stage (*Continue* on the title screen) and the high score.
+
+<p align="center"><img src="docs/media/brambleland-guardians.png" alt="The four guardians: Mudmaw, Shellord, Stormwing and Baron Gnarl" width="800"></p>
+
+Everything in it, from the story, characters and stages to the pixel art, music and code, was
+made for RetroHub (`crates/brambleland`). It runs at 400×224 and 60 fps, with chiptune music
+synthesised live at 44.1 kHz.
+`cargo run --release -p brambleland --example solve` replays every stage with a search bot to
+prove it can be finished, and `--example bossbot` fights each guardian.
+
+---
+
 ## Updates
 
 <img src="docs/media/update-flow.svg" alt="How updates reach RetroHub: release, build, publish, mirror, check, install" width="100%">
@@ -636,6 +677,7 @@ arcade and Commodore 64. Details per core are in
 - RetroHub is licensed GPL-3.0-or-later (see `Cargo.toml`).
 - Built on [libretro](https://www.libretro.com/) and its cores, which each have their own
   licenses, and on [GPUI](https://www.gpui.rs/), `cpal`, `rubato`, `gilrs` and other crates.
+- *Brambleland* is original work made for RetroHub, under the same license.
 - The bundled game, *Concentration Room* (room lite 0.02a), is © 2010 Damian Yerrick, from
   [pinobatch/croom-nes](https://github.com/pinobatch/croom-nes). It's free software (GPL-3.0 or
   later), and its author allows distributing exact copies of the released ROM. RetroHub ships it

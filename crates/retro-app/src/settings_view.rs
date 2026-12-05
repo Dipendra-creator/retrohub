@@ -1107,7 +1107,8 @@ impl RetroHub {
             if installed.is_empty() {
                 continue;
             }
-            any = true;
+            // The built-in core alone does not count as having cores.
+            any |= installed.iter().any(|c| !c.is_builtin());
             let preferred = self.config.cores.preferred.get(sys.slug()).cloned();
             let current = self.cores.pick(sys, preferred.as_deref()).map(|c| c.id.clone());
             let ids: Vec<String> = installed.iter().map(|c| c.id.clone()).collect();

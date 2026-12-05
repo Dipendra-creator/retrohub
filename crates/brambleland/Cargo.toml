@@ -1,0 +1,13 @@
+[package]
+name = "brambleland"
+description = "Brambleland: an original side-scrolling platformer built into RetroHub"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+image = { workspace = true }

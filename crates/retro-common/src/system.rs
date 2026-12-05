@@ -47,6 +47,8 @@ pub enum SystemId {
     Jaguar,
     ZxSpectrum,
     Dos,
+    /// Games made for RetroHub itself (built-in cores).
+    Originals,
 }
 
 /// One console.
@@ -327,6 +329,10 @@ pub static SYSTEMS: &[SystemDef] = &[
         cores: ["dosbox_pure"],
         hints: ["dos", "msdos", "ms-dos", "pc"],
         db: "DOS", color: 0x85929e, disc: false, players: 2),
+    sys!(Originals, "originals", "RetroHub Originals", "RH", "RetroHub",
+        ext: ["bramble"], cores: ["brambleland"],
+        hints: ["originals", "retrohub"],
+        db: "RetroHub - Originals", color: 0xf28a2e, disc: false, players: 1),
 ];
 
 macro_rules! core {
@@ -336,6 +342,7 @@ macro_rules! core {
 }
 
 pub static CORES: &[CoreDef] = &[
+    core!("brambleland", "Brambleland (built in)", [Originals], hw: false, "RetroHub's own platformer, part of the app"),
     core!("fceumm", "FCEUmm", [Nes], hw: false, "Accurate, fast NES/Famicom/FDS core"),
     core!("nestopia", "Nestopia UE", [Nes], hw: false, "Cycle-accurate NES core"),
     core!("mesen", "Mesen", [Nes], hw: false, "High-accuracy NES core"),
@@ -529,6 +536,7 @@ impl SystemId {
             Gba => vec![(B, "B"), (A, "A"), (L, "L"), (R, "R")],
             Atari2600 | Atari7800 | Lynx | C64 | Amiga | Msx | ZxSpectrum | Vectrex => vec![(B, "Fire"), (A, "Fire 2")],
             Arcade | NeoGeo | NeoGeoCd => vec![(B, "1"), (A, "2"), (Y, "3"), (X, "4")],
+            Originals => vec![(B, "Jump"), (Y, "Run / Throw")],
             _ => vec![(B, "B"), (A, "A"), (Y, "Y"), (X, "X"), (L, "L"), (R, "R")],
         }
     }

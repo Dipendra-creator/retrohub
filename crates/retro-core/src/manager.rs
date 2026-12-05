@@ -16,6 +16,13 @@ pub struct InstalledCore {
     pub hw_render: bool,
 }
 
+impl InstalledCore {
+    /// Part of RetroHub rather than a file in the cores folder.
+    pub fn is_builtin(&self) -> bool {
+        crate::builtin::is_builtin(&self.path)
+    }
+}
+
 #[derive(Debug, Default, Clone)]
 pub struct CoreManager {
     pub dir: PathBuf,
@@ -75,6 +82,18 @@ impl CoreManager {
                     }
                 }
             }
+        }
+        // Brambleland is part of RetroHub itself, so it is always there.
+        if let Some(def) = CoreDef::find(crate::builtin::ID) {
+            cores.push(InstalledCore {
+                id: def.id.to_string(),
+                path: crate::builtin::path(dir),
+                name: def.name.to_string(),
+                systems: def.systems.to_vec(),
+                extensions: Vec::new(),
+                known: true,
+                hw_render: false,
+            });
         }
         cores.sort_by(|a, b| a.id.cmp(&b.id));
         log::info!("found {} cores in {}", cores.len(), dir.display());

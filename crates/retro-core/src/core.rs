@@ -1,4 +1,5 @@
-//! Dynamically loaded libretro core (`*_libretro.dylib` / `*_libretro.dll`).
+//! Dynamically loaded libretro core (`*_libretro.dylib` / `*_libretro.dll`),
+//! or the built-in one ([`crate::builtin`]).
 
 use crate::ffi::*;
 use anyhow::{bail, Context, Result};
@@ -59,13 +60,19 @@ pub struct CoreLib {
     pub path: PathBuf,
     pub id: String,
     pub info: SystemInfo,
-    // Must be dropped last.
-    _lib: Library,
+    // Must be dropped last. `None` for the built-in core.
+    _lib: Option<Library>,
 }
 
 impl CoreLib {
     /// Load a core and read its system info (does not call `retro_init`).
     pub fn load(path: &Path) -> Result<Self> {
+        if crate::builtin::is_builtin(path) {
+            let api = crate::builtin::api();
+            // SAFETY: the built-in functions follow libretro.h.
+            let info = unsafe { read_system_info(&api) };
+            return Ok(Self { api, path: path.to_path_buf(), id: crate::builtin::ID.into(), info, _lib: None });
+        }
         if !path.is_file() {
             bail!("core not found: {}", path.display());
         }
@@ -80,7 +87,7 @@ impl CoreLib {
             bail!("{} uses libretro API {ver}, expected {RETRO_API_VERSION}", path.display());
         }
         let info = unsafe { read_system_info(&api) };
-        Ok(Self { api, path: path.to_path_buf(), id: core_id_from_path(path), info, _lib: lib })
+        Ok(Self { api, path: path.to_path_buf(), id: core_id_from_path(path), info, _lib: Some(lib) })
     }
 }
 

@@ -17,6 +17,7 @@ retro-common.workspace = true
 retro-video.workspace = true
 retro-audio.workspace = true
 retro-input.workspace = true
+brambleland.workspace = true
 
 [build-dependencies]
 cc.workspace = true

@@ -7,6 +7,7 @@ members = [
     "crates/retro-audio",
     "crates/retro-video",
     "crates/retro-app",
+    "crates/brambleland",
 ]
 default-members = ["crates/retro-app"]
 
@@ -21,6 +22,7 @@ retro-core = { path = "crates/retro-core" }
 retro-input = { path = "crates/retro-input" }
 retro-audio = { path = "crates/retro-audio" }
 retro-video = { path = "crates/retro-video" }
+brambleland = { path = "crates/brambleland" }
 
 anyhow = "1"
 log = "0.4"

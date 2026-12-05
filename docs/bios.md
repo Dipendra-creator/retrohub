@@ -20,7 +20,7 @@ for that console cannot start without it (any one file of a group is enough); op
 files improve compatibility or enable extra features.
 
 
-## Psx
+## PlayStation
 
 | File | Description | Needed | Cores | SHA-1 |
 |---|---|---|---|---|

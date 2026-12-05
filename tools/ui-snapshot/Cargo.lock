@@ -826,6 +826,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "brambleland"
+version = "0.2.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "bstr"
 version = "1.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5950,6 +5958,7 @@ name = "retro-core"
 version = "0.2.0"
 dependencies = [
  "anyhow",
+ "brambleland",
  "cc",
  "crossbeam-channel",
  "env_logger",

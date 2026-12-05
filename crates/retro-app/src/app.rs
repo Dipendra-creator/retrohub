@@ -11,6 +11,7 @@ use retro_common::library::{GameEntry, Library};
 use retro_common::mods::{self, ModDef, ModPack, ModState};
 use retro_common::romdb::RomDb;
 use retro_common::system::{BiosDef, SystemId};
+use retro_common::update::{Release, Version};
 use retro_common::{AppPaths, Config};
 use retro_core::{Command, CoreManager, Event, GameSource, OptionDef, Session, SessionConfig, SessionInfo};
 use retro_input::Hotkey;
@@ -68,10 +69,31 @@ pub enum SettingsTab {
     Input,
     Cores,
     Bios,
+    Updates,
+}
+
+/// Where the self-updater is.
+#[derive(Clone, Debug)]
+pub enum UpdateStatus {
+    Idle,
+    Checking,
+    UpToDate,
+    Available(Release),
+    Downloading(Release),
+    /// Installed; RetroHub is quitting to restart.
+    Installing,
+    Failed(String),
+}
+
+/// Look for updates at most this often when starting.
+const AUTO_CHECK_EVERY_SECS: u64 = 6 * 3600;
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
 impl SettingsTab {
-    pub const ALL: [SettingsTab; 7] = [
+    pub const ALL: [SettingsTab; 8] = [
         SettingsTab::General,
         SettingsTab::Appearance,
         SettingsTab::Video,
@@ -79,6 +101,7 @@ impl SettingsTab {
         SettingsTab::Input,
         SettingsTab::Cores,
         SettingsTab::Bios,
+        SettingsTab::Updates,
     ];
     pub fn label(self) -> &'static str {
         match self {
@@ -89,6 +112,7 @@ impl SettingsTab {
             SettingsTab::Input => "Controls",
             SettingsTab::Cores => "Cores",
             SettingsTab::Bios => "BIOS",
+            SettingsTab::Updates => "Updates",
         }
     }
 }
@@ -328,6 +352,8 @@ pub struct RetroHub {
     pub launch_tries: Vec<String>,
     /// The next `launch` is an automatic retry (keeps `launch_tries`).
     pub retrying: bool,
+    /// Self-update state.
+    pub update: UpdateStatus,
     /// Gamepad navigation collected by `tick`, run in `render`.
     pub pending_nav: Vec<Nav>,
     _subs: Vec<Subscription>,
@@ -426,6 +452,7 @@ impl RetroHub {
             pending_launch: None,
             launch_tries: Vec::new(),
             retrying: false,
+            update: UpdateStatus::Idle,
             pending_nav: Vec::new(),
             _subs: subs,
         };
@@ -465,6 +492,11 @@ impl RetroHub {
 
         this.start_ticker(cx);
         this.load_db_and_scan(cx);
+        if this.config.updates.auto_check
+            && unix_now().saturating_sub(this.config.updates.last_check) > AUTO_CHECK_EVERY_SECS
+        {
+            this.check_for_updates(false, cx);
+        }
         this
     }
 
@@ -589,9 +621,113 @@ impl RetroHub {
             self.save_library();
         }
 
+        // Download progress.
+        changed |= matches!(self.update, UpdateStatus::Downloading(_));
+
         // While a game runs the view redraws every frame anyway.
         if (changed && self.game.is_none()) || !self.pending_nav.is_empty() {
             cx.notify();
+        }
+    }
+
+    // -------------------------------------------------------------- updates
+
+    /// Ask GitHub for the latest release. `manual`: the user pressed the button
+    /// (report every outcome); otherwise stay quiet unless there is an update.
+    pub fn check_for_updates(&mut self, manual: bool, cx: &mut Context<Self>) {
+        if matches!(self.update, UpdateStatus::Checking | UpdateStatus::Downloading(_) | UpdateStatus::Installing) {
+            return;
+        }
+        self.update = UpdateStatus::Checking;
+        let repo = self.config.updates.repo.clone();
+        let token = self.config.updates.effective_token();
+        let task =
+            cx.background_executor().spawn(async move { crate::updater::latest_release(&repo, token.as_deref()) });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |this, cx| {
+                this.config.updates.last_check = unix_now();
+                this.mark_config_dirty();
+                let current = Version::current();
+                match result {
+                    Ok(r) if r.is_newer_than(&current) => {
+                        log::info!("update available: {} (installed {current})", r.version);
+                        if !manual && this.config.updates.skip_version != r.version.to_string() {
+                            this.toast(
+                                format!(
+                                    "RetroHub {} is available. Update from the top bar or Settings → Updates.",
+                                    r.version
+                                ),
+                                ToastKind::Info,
+                            );
+                        }
+                        this.update = UpdateStatus::Available(r);
+                    }
+                    Ok(r) => {
+                        log::info!("up to date ({current}; latest release {})", r.version);
+                        if manual {
+                            this.toast(format!("RetroHub {current} is the latest version."), ToastKind::Success);
+                        }
+                        this.update = UpdateStatus::UpToDate;
+                    }
+                    Err(e) => {
+                        log::warn!("update check failed: {e:#}");
+                        if manual {
+                            this.toast(format!("Couldn't check for updates: {e:#}"), ToastKind::Error);
+                        }
+                        this.update = UpdateStatus::Failed(format!("{e:#}"));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// Download the available release, install it and restart.
+    pub fn install_update(&mut self, cx: &mut Context<Self>) {
+        let UpdateStatus::Available(release) = self.update.clone() else { return };
+        if let Err(e) = crate::updater::can_self_update() {
+            self.toast(format!("Can't update: {e:#}"), ToastKind::Error);
+            return;
+        }
+        let Some(asset) = release.asset_for_this_platform().cloned() else {
+            self.toast("This release has no download for this computer.", ToastKind::Error);
+            return;
+        };
+        self.update = UpdateStatus::Downloading(release.clone());
+        let token = self.config.updates.effective_token();
+        let task = cx.background_executor().spawn(async move {
+            let zip = crate::updater::download(&asset, token.as_deref())?;
+            crate::updater::install(&zip, true)
+        });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |this, cx| match result {
+                Ok(()) => {
+                    log::info!("update to {} installed; restarting", release.version);
+                    this.update = UpdateStatus::Installing;
+                    this.shutdown();
+                    cx.quit();
+                }
+                Err(e) => {
+                    log::warn!("update failed: {e:#}");
+                    this.toast(format!("Update failed: {e:#}"), ToastKind::Error);
+                    this.update = UpdateStatus::Available(release);
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// The version to offer in the top bar (not one the user skipped).
+    pub fn update_to_offer(&self) -> Option<&Release> {
+        match &self.update {
+            UpdateStatus::Available(r) if self.config.updates.skip_version != r.version.to_string() => Some(r),
+            _ => None,
         }
     }
 

@@ -494,6 +494,59 @@ pub struct Config {
     pub input: InputConfig,
     pub hotkeys: HotkeyConfig,
     pub cores: CoresConfig,
+    pub updates: UpdateConfig,
+}
+
+/// Self-update settings (`[updates]`).
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UpdateConfig {
+    /// Look for a new version when RetroHub starts (at most every few hours).
+    pub auto_check: bool,
+    /// GitHub repository (`owner/name`) the releases come from.
+    pub repo: String,
+    /// GitHub token with read access, needed only while the repository is
+    /// private. `RETROHUB_GITHUB_TOKEN` in the environment takes precedence.
+    pub token: String,
+    /// Unix time of the last automatic check.
+    pub last_check: u64,
+    /// A version the user chose to skip (no reminder for it).
+    pub skip_version: String,
+}
+
+impl Default for UpdateConfig {
+    fn default() -> Self {
+        Self {
+            auto_check: true,
+            repo: crate::update::DEFAULT_REPO.into(),
+            token: String::new(),
+            last_check: 0,
+            skip_version: String::new(),
+        }
+    }
+}
+
+impl UpdateConfig {
+    /// The token to use, if any (environment first, then the config file).
+    pub fn effective_token(&self) -> Option<String> {
+        std::env::var("RETROHUB_GITHUB_TOKEN")
+            .ok()
+            .filter(|t| !t.trim().is_empty())
+            .or_else(|| (!self.token.trim().is_empty()).then(|| self.token.trim().to_string()))
+    }
+}
+
+// Hand-written so the token never ends up in a log.
+impl std::fmt::Debug for UpdateConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("UpdateConfig")
+            .field("auto_check", &self.auto_check)
+            .field("repo", &self.repo)
+            .field("token", &if self.token.is_empty() { "" } else { "<set>" })
+            .field("last_check", &self.last_check)
+            .field("skip_version", &self.skip_version)
+            .finish()
+    }
 }
 
 impl Config {

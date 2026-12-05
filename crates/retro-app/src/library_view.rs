@@ -277,6 +277,18 @@ impl RetroHub {
                     cx.notify();
                 }),
             ))
+            .when(self.update_to_offer().is_some(), |d| {
+                d.child(button(
+                    "update-top",
+                    "⬆ Update",
+                    Kind::Primary,
+                    cx.listener(|this, _, _, cx| {
+                        this.screen = Screen::Settings;
+                        this.settings_tab = SettingsTab::Updates;
+                        cx.notify();
+                    }),
+                ))
+            })
             .child(button(
                 "open-game-top",
                 "Open Game",

@@ -21,6 +21,7 @@ pub mod paths;
 pub mod romdb;
 pub mod starter;
 pub mod system;
+pub mod update;
 
 pub use config::Config;
 pub use paths::AppPaths;

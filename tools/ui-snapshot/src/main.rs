@@ -9,6 +9,7 @@
 #[path = "../../../crates/retro-app/src/render.rs"] mod render;
 #[path = "../../../crates/retro-app/src/settings_view.rs"] mod settings_view;
 #[path = "../../../crates/retro-app/src/theme.rs"] mod theme;
+#[path = "../../../crates/retro-app/src/updater.rs"] mod updater;
 #[path = "../../../crates/retro-app/src/viewport.rs"] mod viewport;
 #[path = "../../../crates/retro-app/src/widgets.rs"] mod widgets;
 
@@ -71,6 +72,19 @@ fn main() -> anyhow::Result<()> {
             t.dialog = None; t.config.appearance.theme = "graphite".into(); t.apply_config();
             t.screen = Screen::Settings; t.settings_tab = SettingsTab::General;
         })),
+        ("13-updates-available", Box::new(|t| {
+            use retro_common::update::{Asset, Release, Version};
+            t.config.appearance = Default::default(); t.apply_config();
+            t.settings_tab = SettingsTab::Updates;
+            t.update = UpdateStatus::Available(Release {
+                tag: "v0.3.0".into(), version: Version::parse("0.3.0").unwrap(), name: "RetroHub v0.3.0".into(),
+                notes: "## What's Changed\n* Mods menu with a Super Mario Bros. pack\n* Disc games in .zip / .7z now load\n* Controls card when a game starts".into(),
+                url: "https://github.com/Dipendra-creator/retrohub/releases/tag/v0.3.0".into(),
+                assets: vec![Asset { name: "RetroHub-0.3.0-macos-universal.zip".into(), api_url: "https://api.github.com/x".into(), size: 30_000_000, digest: None }],
+            });
+        })),
+        ("14-topbar-update", Box::new(|t| { t.screen = Screen::Library; t.page_key = 0; t.toasts.clear(); })),
+        ("15-updates-uptodate", Box::new(|t| { t.screen = Screen::Settings; t.update = UpdateStatus::UpToDate; })),
     ];
     let shot = |cx: &mut HeadlessAppContext, name: &str| -> anyhow::Result<()> {
         cx.update_window(win.into(), |_, window, cx| { window.draw(cx).clear(cx); window.draw(cx).clear(cx); })?;

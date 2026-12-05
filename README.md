@@ -52,6 +52,9 @@ save states, controllers, shaders and core settings are all in one window.
 - **Disc games in archives.** A `.cue` / `.gdi` / `.m3u` disc image inside a `.zip` or `.7z` is
   unpacked with all its tracks the first time you play it (this takes a few seconds for a big disc)
   and reused afterwards. The three most recently played discs are kept in the temporary folder.
+- **Updates.** RetroHub checks GitHub for a new version when it starts (at most every six hours)
+  and puts an **⬆ Update** button in the top bar. *Download and install* replaces the app and
+  restarts it; a running game is saved first. See [Updates](#updates).
 - **Robustness.** Bad ROMs produce an error message, never a crash. A crash inside a core stops the
   game and offers the console's other cores, without bringing RetroHub down.
 
@@ -313,6 +316,23 @@ last until you switch them off or quit the game. To add mods for another game, p
 mod pack in the `mods` folder of RetroHub's data folder. [docs/mods.md](docs/mods.md) describes
 the format and how to find and test addresses.
 
+## Updates
+
+**Settings → Updates** shows the installed version, checks for a new one and installs it. Updates
+come from the GitHub releases of the repository (`[updates] repo` in `config.toml`). The download
+is checked against its size and SHA-256 and, on macOS, its code signature, before it replaces the
+app.
+
+- **Private repository.** GitHub shows a private repository's releases only to signed-in members,
+  so RetroHub needs a token: create a fine-grained token with read-only *Contents* access to the
+  repository, copy it, and press **Paste** in Settings → Updates (it is kept in `config.toml`), or
+  set `RETROHUB_GITHUB_TOKEN`. A public repository needs no token.
+- **Where it works.** The installed app: `RetroHub.app` on macOS (in /Applications or any folder
+  you can write to) and the unzipped folder on Windows. A development build run with `cargo run`
+  can't replace itself.
+- **From a terminal.** `RetroHub.app/Contents/MacOS/retrohub --check-update` reports the latest
+  version; `--update` installs it (`--no-restart` to skip the restart).
+
 ## Troubleshooting
 
 - **"No core installed for …"** Run the download script for your platform, then **Settings →
@@ -374,7 +394,10 @@ cargo run -p retro-core --bin retro-headless -- \
 ```
 
 `.github/workflows/build.yml` runs formatting, clippy and the tests on macOS and Windows for
-every push and pull request, then packages both builds. From macOS you can type-check the
+every push and pull request, then packages both builds. To publish a version, run
+`./scripts/release.sh 0.2.1`: it bumps the version, commits, tags `v0.2.1` and pushes, and CI
+turns the tag into a GitHub release with the macOS and Windows zips, which installed copies then
+offer as an update. From macOS you can type-check the
 non-UI crates for Windows with `cargo check -p retro-core --target x86_64-pc-windows-msvc`; the
 app itself is built on Windows.
 

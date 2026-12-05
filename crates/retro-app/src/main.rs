@@ -11,6 +11,7 @@ mod library_view;
 mod render;
 mod settings_view;
 mod theme;
+mod updater;
 mod viewport;
 mod widgets;
 
@@ -36,6 +37,13 @@ fn main() {
     logger.init();
     let config = Config::load(&paths.config_file);
     log::info!("RetroHub {} — data in {}", env!("CARGO_PKG_VERSION"), paths.root.display());
+
+    // `retrohub --check-update` / `retrohub --update [--no-restart]`.
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|a| a == "--check-update" || a == "--update") {
+        std::process::exit(updater::cli(&config, &args));
+    }
+    updater::cleanup();
 
     gpui_kit::application().run(move |cx| {
         gpui_kit::init(cx);

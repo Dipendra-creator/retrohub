@@ -62,6 +62,7 @@ impl RetroHub {
             SettingsTab::Input => self.settings_input(window, cx).into_any_element(),
             SettingsTab::Cores => self.settings_cores(cx).into_any_element(),
             SettingsTab::Bios => self.settings_bios(cx).into_any_element(),
+            SettingsTab::Updates => self.settings_updates(cx).into_any_element(),
         };
 
         div()
@@ -1321,4 +1322,225 @@ pub fn key_label(k: &str) -> String {
 
 fn cpal_device_name() -> String {
     retro_audio::default_output_name().unwrap_or_else(|| "No output device".into())
+}
+
+impl RetroHub {
+    fn settings_updates(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let current = retro_common::update::Version::current();
+        let u = self.config.updates.clone();
+        let env_token = std::env::var("RETROHUB_GITHUB_TOKEN").is_ok_and(|t| !t.trim().is_empty());
+        let can_update = crate::updater::can_self_update();
+
+        let headline = |text: String| div().text_lg().font_weight(FontWeight::SEMIBOLD).child(text);
+        let detail = |text: String| div().text_sm().text_color(c(TEXT_DIM)).child(text);
+        let check_button = |label: &'static str| {
+            button("upd-check", label, Kind::Secondary, cx.listener(|this, _, _, cx| this.check_for_updates(true, cx)))
+        };
+
+        let mut card = panel().p_5().flex().flex_col().gap_3();
+        match self.update.clone() {
+            UpdateStatus::Idle => {
+                card = card
+                    .child(headline(format!("RetroHub {current}")))
+                    .child(detail("RetroHub hasn't looked for a newer version yet.".into()))
+                    .child(div().flex().child(button(
+                        "upd-check",
+                        "Check for updates",
+                        Kind::Primary,
+                        cx.listener(|this, _, _, cx| this.check_for_updates(true, cx)),
+                    )));
+            }
+            UpdateStatus::Checking => {
+                card = card.child(headline(format!("RetroHub {current}"))).child(detail("Checking GitHub…".into()));
+            }
+            UpdateStatus::UpToDate => {
+                card = card
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(headline(format!("RetroHub {current}")))
+                            .child(chip("up to date", GOOD)),
+                    )
+                    .child(detail("You have the latest version.".into()))
+                    .child(div().flex().child(check_button("Check again")));
+            }
+            UpdateStatus::Failed(e) => {
+                card = card
+                    .child(headline(format!("RetroHub {current}")))
+                    .child(div().text_sm().text_color(c(WARN)).child(format!("Couldn't check for updates: {e}")))
+                    .child(div().flex().child(check_button("Try again")));
+            }
+            UpdateStatus::Available(r) => {
+                let notes: String = r.notes.chars().take(1500).collect();
+                let url = r.url.clone();
+                let version = r.version.to_string();
+                card = card
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(headline(format!("RetroHub {} is available", r.version)))
+                            .child(chip("new", HOT)),
+                    )
+                    .child(detail(format!(
+                        "You have {current}. Installing restarts RetroHub; a running game is saved first."
+                    )))
+                    .when(!notes.trim().is_empty(), |d| {
+                        d.child(
+                            div()
+                                .id("upd-notes")
+                                .max_h(px(200.))
+                                .overflow_y_scroll()
+                                .p_3()
+                                .rounded(r_md())
+                                .bg(c(PANEL_2))
+                                .text_xs()
+                                .text_color(c(TEXT_DIM))
+                                .child(notes),
+                        )
+                    })
+                    .when_some(can_update.as_ref().err(), |d, e| {
+                        d.child(
+                            div().text_sm().text_color(c(WARN)).child(format!("This copy can't update itself: {e:#}")),
+                        )
+                    })
+                    .child(
+                        div()
+                            .flex()
+                            .gap_2()
+                            .when(can_update.is_ok(), |d| {
+                                d.child(button(
+                                    "upd-install",
+                                    "Download and install",
+                                    Kind::Hot,
+                                    cx.listener(|this, _, _, cx| this.install_update(cx)),
+                                ))
+                            })
+                            .child(button(
+                                "upd-skip",
+                                "Skip this version",
+                                Kind::Ghost,
+                                cx.listener(move |this, _, _, cx| {
+                                    this.config.updates.skip_version = version.clone();
+                                    this.mark_config_dirty();
+                                    cx.notify();
+                                }),
+                            ))
+                            .child(button(
+                                "upd-page",
+                                "Release page",
+                                Kind::Ghost,
+                                cx.listener(move |_, _, _, cx| cx.open_url(&url)),
+                            )),
+                    );
+            }
+            UpdateStatus::Downloading(r) => {
+                let done = r
+                    .asset_for_this_platform()
+                    .map(|a| {
+                        let got = std::fs::metadata(crate::updater::partial_path(a)).map_or(a.size, |m| m.len());
+                        if a.size > 0 {
+                            (got as f32 / a.size as f32).clamp(0.0, 1.0)
+                        } else {
+                            0.0
+                        }
+                    })
+                    .unwrap_or(0.0);
+                card = card
+                    .child(headline(format!("Downloading RetroHub {}…", r.version)))
+                    .child(
+                        div()
+                            .w_full()
+                            .h(px(8.))
+                            .rounded_full()
+                            .bg(c(PANEL_2))
+                            .child(div().h_full().rounded_full().bg(c(ACCENT)).w(relative(done))),
+                    )
+                    .child(detail(format!("{:.0}% · RetroHub restarts by itself when it's done.", done * 100.0)));
+            }
+            UpdateStatus::Installing => {
+                card = card.child(headline("Installing… RetroHub will restart.".into()));
+            }
+        }
+
+        let token_state = if env_token {
+            chip("from RETROHUB_GITHUB_TOKEN", GOOD)
+        } else if u.token.is_empty() {
+            chip("not set", TEXT_FAINT)
+        } else {
+            chip("saved", GOOD)
+        };
+        let releases_url = format!("https://github.com/{}/releases", u.repo);
+
+        div()
+            .flex()
+            .flex_col()
+            .child(card)
+            .child(section_title("Automatic"))
+            .child(setting_row(
+                "Check for updates when RetroHub starts",
+                Some("At most every 6 hours. Nothing is downloaded until you choose Download and install."),
+                toggle(
+                    "upd-auto",
+                    u.auto_check,
+                    cx.listener(|this, _, _, cx| {
+                        this.config.updates.auto_check = !this.config.updates.auto_check;
+                        this.mark_config_dirty();
+                        cx.notify();
+                    }),
+                ),
+            ))
+            .child(section_title("Source"))
+            .child(setting_row(
+                "Releases",
+                Some(&format!("github.com/{}", u.repo)),
+                button("upd-releases", "Open", Kind::Ghost, cx.listener(move |_, _, _, cx| cx.open_url(&releases_url))),
+            ))
+            .child(setting_row(
+                "GitHub token",
+                Some("Only while the repository is private: a read-only token. Copy it, then press Paste."),
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(token_state)
+                    .child(button(
+                        "upd-token-paste",
+                        "Paste",
+                        Kind::Secondary,
+                        cx.listener(|this, _, _, cx| {
+                            let text = cx.read_from_clipboard().and_then(|c| c.text()).unwrap_or_default();
+                            let t = text.trim();
+                            if (20..=400).contains(&t.len()) && t.chars().all(|c| c.is_ascii_graphic()) {
+                                this.config.updates.token = t.to_string();
+                                this.mark_config_dirty();
+                                this.toast("GitHub token saved.", ToastKind::Success);
+                                this.update = UpdateStatus::Idle;
+                                this.check_for_updates(true, cx);
+                            } else {
+                                this.toast(
+                                    "The clipboard doesn't hold a token. Copy the token first, then press Paste.",
+                                    ToastKind::Info,
+                                );
+                            }
+                            cx.notify();
+                        }),
+                    ))
+                    .when(!u.token.is_empty(), |d| {
+                        d.child(button(
+                            "upd-token-clear",
+                            "Remove",
+                            Kind::Ghost,
+                            cx.listener(|this, _, _, cx| {
+                                this.config.updates.token.clear();
+                                this.mark_config_dirty();
+                                cx.notify();
+                            }),
+                        ))
+                    }),
+            ))
+    }
 }

@@ -6,7 +6,8 @@ download BIOS files: dump them from hardware you own.
 ## Where they go
 
 ```
-~/Library/Application Support/RetroHub/bios/
+macOS:    ~/Library/Application Support/RetroHub/bios/
+Windows:  %APPDATA%\RetroHub\bios\
 ```
 
 (Change the folder in **Settings → General → BIOS folder**.) File names are case-sensitive
@@ -165,4 +166,5 @@ files improve compatibility or enable extra features.
   using its HLE BIOS.
 - **PS2.** Put any PS2 BIOS dump in `bios/pcsx2/bios/`.
 - **Neo Geo.** `neogeo.zip` may also sit next to the game.
-- To check a file yourself: `shasum -a 1 ~/Library/Application\ Support/RetroHub/bios/<file>`.
+- To check a file yourself: `shasum -a 1 ~/Library/Application\ Support/RetroHub/bios/<file>` on
+  macOS, or `Get-FileHash -Algorithm SHA1 $env:APPDATA\RetroHub\bios\<file>` in PowerShell.

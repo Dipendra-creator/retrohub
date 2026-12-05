@@ -49,7 +49,18 @@ impl Hotkey {
             && self.cmd == cmd
     }
 
+    /// Human-readable: `⌃⇧F` on macOS, `Ctrl+Shift+F` elsewhere.
     pub fn label(&self) -> String {
+        if !cfg!(target_os = "macos") {
+            let mut parts: Vec<String> = Vec::new();
+            for (on, name) in [(self.ctrl, "Ctrl"), (self.alt, "Alt"), (self.shift, "Shift"), (self.cmd, "Win")] {
+                if on {
+                    parts.push(name.into());
+                }
+            }
+            parts.push(self.key.to_uppercase());
+            return parts.join("+");
+        }
         let mut s = String::new();
         if self.cmd {
             s.push('⌘');
@@ -80,6 +91,6 @@ mod tests {
         let f = Hotkey::parse("F11").unwrap();
         assert!(f.matches("f11", false, false, false, false));
         assert_eq!(Hotkey::parse("bogus-x"), None);
-        assert_eq!(h.label(), "⇧R");
+        assert_eq!(h.label(), if cfg!(target_os = "macos") { "⇧R" } else { "Shift+R" });
     }
 }

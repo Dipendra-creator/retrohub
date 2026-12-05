@@ -598,33 +598,74 @@ impl RetroHub {
         cx.notify();
     }
 
+    /// Ask for game files with the system picker. It runs asynchronously: a
+    /// blocking modal here would let queued UI work re-enter the app while
+    /// this handler still holds it, which aborts the process.
     pub fn pick_and_open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let mut exts: Vec<&str> = retro_common::system::all_extensions();
-        exts.extend(["zip", "7z"]);
-        exts.sort();
-        exts.dedup();
-        let picked = rfd::FileDialog::new()
-            .set_title("Open a game")
-            .add_filter("Games", &exts)
-            .add_filter("All files", &["*"])
-            .set_directory(self.config.rom_dirs(&self.paths).first().cloned().unwrap_or_default())
-            .pick_files();
-        if let Some(files) = picked {
-            self.open_paths(&files, window, cx);
-        }
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: true,
+            prompt: Some("Open".into()),
+        });
+        cx.spawn_in(window, async move |this, cx| match picked.await {
+            Ok(Ok(Some(files))) if !files.is_empty() => {
+                let _ = this.update_in(cx, |this, window, cx| this.open_paths(&files, window, cx));
+            }
+            Ok(Err(e)) => {
+                let _ = this.update(cx, |this, cx| {
+                    this.toast(format!("Couldn't open the file picker: {e}"), ToastKind::Error);
+                    cx.notify();
+                });
+            }
+            _ => {}
+        })
+        .detach();
+    }
+
+    /// Ask for a folder with the system picker (asynchronous, see
+    /// [`Self::pick_and_open`]) and hand it to `then`.
+    pub fn pick_folder(
+        &mut self,
+        prompt: &'static str,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(&mut Self, PathBuf, &mut Context<Self>) + 'static,
+    ) {
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some(prompt.into()),
+        });
+        cx.spawn(async move |this, cx| {
+            let result = picked.await;
+            let _ = this.update(cx, |this, cx| match result {
+                Ok(Ok(Some(dirs))) => {
+                    if let Some(dir) = dirs.into_iter().next() {
+                        then(this, dir, cx);
+                    }
+                }
+                Ok(Err(e)) => {
+                    this.toast(format!("Couldn't open the folder picker: {e}"), ToastKind::Error);
+                    cx.notify();
+                }
+                _ => {}
+            });
+        })
+        .detach();
     }
 
     pub fn pick_rom_folder(&mut self, cx: &mut Context<Self>) {
-        if let Some(dir) = rfd::FileDialog::new().set_title("Add a games folder").pick_folder() {
-            if self.config.general.rom_dirs.is_empty() {
-                self.config.general.rom_dirs.push(self.paths.roms.clone());
+        self.pick_folder("Add Folder", cx, |this, dir, cx| {
+            if this.config.general.rom_dirs.is_empty() {
+                this.config.general.rom_dirs.push(this.paths.roms.clone());
             }
-            if !self.config.general.rom_dirs.contains(&dir) {
-                self.config.general.rom_dirs.push(dir);
-                self.mark_config_dirty();
-                self.rescan(true, cx);
+            if !this.config.general.rom_dirs.contains(&dir) {
+                this.config.general.rom_dirs.push(dir);
+                this.mark_config_dirty();
+                this.rescan(true, cx);
             }
-        }
+        });
     }
 
     /// Core that would run `game` (override → preference → table order).

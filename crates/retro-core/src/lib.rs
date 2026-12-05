@@ -1,6 +1,6 @@
 //! libretro frontend core for RetroHub.
 //!
-//! * [`core`]     – loading `*_libretro.dylib` and its C API
+//! * [`core`]     – loading `*_libretro.dylib` / `.dll` and its C API
 //! * [`callbacks`]– environment / video / audio / input callbacks
 //! * [`gl`]       – OpenGL (CGL) context for hardware-rendered cores
 //! * [`options`]  – core options (v0, v1, v2)
@@ -50,10 +50,16 @@ pub fn recommended_options(core_id: &str, upscale: u32) -> Vec<(&'static str, St
         // driver (its draws fail with GL_INVALID_OPERATION), the HLE GL plugins
         // miss many homebrew/RDP effects, and ParaLLEl-RDP needs Vulkan. The
         // accurate software renderer (angrylion) runs many times faster than
-        // real time on Apple Silicon, so both N64 cores default to it.
-        "mupen64plus_next" => {
+        // real time on Apple Silicon, so both N64 cores default to it there.
+        // Windows OpenGL drivers run GLideN64 fine, with upscaling.
+        "mupen64plus_next" if cfg!(target_os = "macos") => {
             vec![("mupen64plus-rdp-plugin", "angrylion".into()), ("mupen64plus-rsp-plugin", "hle".into())]
         }
+        "mupen64plus_next" => vec![
+            ("mupen64plus-rdp-plugin", "gliden64".into()),
+            ("mupen64plus-rsp-plugin", "hle".into()),
+            ("mupen64plus-EnableNativeResFactor", up.to_string()),
+        ],
         "parallel_n64" => vec![("parallel-n64-gfxplugin", "angrylion".into())],
         "flycast" => vec![("reicast_internal_resolution", format!("{}x{}", 640 * up, 480 * up))],
         "ppsspp" => vec![("ppsspp_internal_resolution", format!("{}x{}", 480 * up, 272 * up))],

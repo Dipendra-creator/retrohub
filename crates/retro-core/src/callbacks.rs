@@ -507,7 +507,7 @@ unsafe fn set_hw_render(st: &mut CbState, cb: *mut retro_hw_render_callback) -> 
         }
     };
     if st.gl.is_none() {
-        match GlContext::new(core_profile, req.depth, req.stencil) {
+        match GlContext::new(core_profile, (req.version_major, req.version_minor), req.depth, req.stencil) {
             Ok(ctx) => st.gl = Some(ctx),
             Err(e) => {
                 log::error!("OpenGL context creation failed: {e}");

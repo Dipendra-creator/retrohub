@@ -11,16 +11,28 @@
  *    abandoned (never called again). Faults outside a guarded call are passed
  *    to the previously installed handler (Rust's stack-overflow handler, or
  *    the default action).
+ *
+ *    On Windows the same guarantee comes from structured exception handling:
+ *    each guarded call runs inside __try/__except, which catches access
+ *    violations, illegal instructions, integer division by zero and stack
+ *    overflow raised on that thread (cores built with MinGW carry the x64
+ *    unwind tables SEH needs). The codes map onto the POSIX signal numbers so
+ *    the Rust side reports both platforms the same way.
  */
-#include <setjmp.h>
-#include <signal.h>
 #include <stdarg.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <string.h>
+#ifdef _WIN32
+#include <windows.h>
+#include <malloc.h>
+#else
+#include <setjmp.h>
+#include <signal.h>
 #include <pthread.h>
+#endif
 
 /* ------------------------------------------------------------------ log */
 
@@ -39,6 +51,101 @@ void retrohub_log_printf(int level, const char *fmt, ...)
 }
 
 /* ---------------------------------------------------------- crash guard */
+
+#ifdef _WIN32
+
+#define RH_SIGILL 4
+#define RH_SIGFPE 8
+#define RH_SIGSEGV 11
+#define RH_STACK_OVERFLOW 100
+
+static int code_to_sig(DWORD code)
+{
+    switch (code) {
+    case EXCEPTION_ACCESS_VIOLATION:
+    case EXCEPTION_ARRAY_BOUNDS_EXCEEDED:
+    case EXCEPTION_DATATYPE_MISALIGNMENT:
+    case EXCEPTION_IN_PAGE_ERROR:
+        return RH_SIGSEGV;
+    case EXCEPTION_ILLEGAL_INSTRUCTION:
+    case EXCEPTION_PRIV_INSTRUCTION:
+        return RH_SIGILL;
+    case EXCEPTION_INT_DIVIDE_BY_ZERO:
+    case EXCEPTION_INT_OVERFLOW:
+        return RH_SIGFPE;
+    case EXCEPTION_STACK_OVERFLOW:
+        return RH_STACK_OVERFLOW;
+    default:
+        return 0;
+    }
+}
+
+/* Only fatal faults are caught; C++ exceptions and the rest keep searching. */
+static int guard_filter(DWORD code, int *sig)
+{
+    *sig = code_to_sig(code);
+    return *sig ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH;
+}
+
+static int guard_caught(int sig)
+{
+    if (sig == RH_STACK_OVERFLOW)
+        _resetstkoflw(); /* re-arm the guard page */
+    return sig;
+}
+
+/* Reserve stack for handling a stack overflow on this thread. */
+void retrohub_crash_guard_init_thread(void)
+{
+    ULONG guarantee = 64 * 1024;
+    SetThreadStackGuarantee(&guarantee);
+}
+
+int retrohub_guard_void(void (*fn)(void))
+{
+    int sig = 0;
+    __try {
+        fn();
+    } __except (guard_filter(GetExceptionCode(), &sig)) {
+        return guard_caught(sig);
+    }
+    return 0;
+}
+
+int retrohub_guard_bool_ptr(bool (*fn)(const void *), const void *arg, bool *out)
+{
+    int sig = 0;
+    __try {
+        *out = fn(arg);
+    } __except (guard_filter(GetExceptionCode(), &sig)) {
+        return guard_caught(sig);
+    }
+    return 0;
+}
+
+int retrohub_guard_bool_ptr_size(bool (*fn)(void *, size_t), void *arg, size_t size, bool *out)
+{
+    int sig = 0;
+    __try {
+        *out = fn(arg, size);
+    } __except (guard_filter(GetExceptionCode(), &sig)) {
+        return guard_caught(sig);
+    }
+    return 0;
+}
+
+int retrohub_guard_size(size_t (*fn)(void), size_t *out)
+{
+    int sig = 0;
+    __try {
+        *out = fn();
+    } __except (guard_filter(GetExceptionCode(), &sig)) {
+        return guard_caught(sig);
+    }
+    return 0;
+}
+
+#else /* POSIX: sigsetjmp + signal handlers */
 
 static __thread sigjmp_buf *guard_jmp = NULL;
 static __thread volatile sig_atomic_t guard_sig = 0;
@@ -155,6 +262,8 @@ int retrohub_guard_size(size_t (*fn)(void), size_t *out)
     guard_jmp = prev;
     return (int)guard_sig;
 }
+
+#endif
 
 /* ---- Optional GL call tracer (RETROHUB_GL_TRACE=1), for diagnosing HW cores. ---- */
 typedef unsigned int GLenum_t;

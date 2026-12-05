@@ -1,7 +1,7 @@
 # RetroHub
 
-A native macOS front end for [libretro](https://www.libretro.com/) emulator cores, written in Rust
-with [GPUI](https://www.gpui.rs/). Point it at your game folder, pick a game, play: the library,
+A native front end for [libretro](https://www.libretro.com/) emulator cores on **macOS and
+Windows**, written in Rust with [GPUI](https://www.gpui.rs/). Point it at your game folder, pick a game, play: the library,
 save states, controllers, shaders and core settings are all in one window.
 
 > **Legal note.** RetroHub is an emulator frontend. It does not include or distribute any copyrighted ROMs, BIOS files, or games. Users are responsible for sourcing these legally — e.g., by dumping ROMs from original cartridges and discs they own. Libretro cores are downloaded separately from the official libretro buildbot.
@@ -11,7 +11,7 @@ save states, controllers, shaders and core settings are all in one window.
 - **Library.** A grid of every game in your folders, with cover art or a live thumbnail from your
   last session. It also has *Recently played*, *Favorites*, a filter per console, search,
   sorting by title, last played or most played, and play time per game.
-- **Opening games.** Drag files or folders onto the window, use **File → Open Game… (⌘O)**, or add
+- **Opening games.** Drag files or folders onto the window, use **Open Game…** (⌘O on macOS, Ctrl+O on Windows), or add
   folders in Settings. The console is detected from the extension, the header and the folder
   name. `.zip` and `.7z` archives open directly.
 - **Cores.** RetroHub uses any libretro core in the cores folder, with a preferred core per console
@@ -42,11 +42,22 @@ ColecoVision, Vectrex, 3DO, ZX Spectrum and DOS. The cores for each console are 
 
 ## Requirements
 
-- macOS 11 Big Sur or later, on Apple Silicon or Intel.
-- To build: a recent stable [Rust](https://rustup.rs/) (developed with 1.97) and the Xcode Command Line Tools
-  (`xcode-select --install`). The full Xcode app is not needed.
+- **macOS** 11 Big Sur or later, on Apple Silicon or Intel.
+- **Windows** 10 or 11, x64, with a graphics driver that supports OpenGL 3.3 (needed only for 3D
+  cores such as N64, PlayStation HW, PSP and Dreamcast; 2D consoles run on any PC).
+- To build: a recent stable [Rust](https://rustup.rs/) (developed with 1.97), plus
+  - on macOS, the Xcode Command Line Tools (`xcode-select --install`); the full Xcode app is not needed;
+  - on Windows, the Visual Studio Build Tools with *Desktop development with C++* (MSVC and a
+    Windows 10/11 SDK) and Rust's default `x86_64-pc-windows-msvc` toolchain.
 
-## Build
+## Download
+
+Every push to `main` is built by GitHub Actions for both platforms (*Actions → Build →
+artifacts*). Tagging a version (`git tag v0.1.0 && git push --tags`) publishes
+`RetroHub-<version>-macos-universal.zip` and `RetroHub-<version>-windows-x64.zip` as a GitHub
+release.
+
+## Build on macOS
 
 ```sh
 git clone <this repo> retrohub && cd retrohub
@@ -68,13 +79,31 @@ re-sign with your Developer ID (the command is at the top of `scripts/bundle-mac
 Drag `dist/RetroHub.app` into `/Applications`. Because the bundle is ad-hoc signed, the first launch
 needs a right-click → **Open** (or `xattr -dr com.apple.quarantine RetroHub.app`).
 
+## Build on Windows
+
+In PowerShell:
+
+```powershell
+git clone <this repo> retrohub; cd retrohub
+
+# Run straight from source
+cargo run --release -p retro-app
+
+# Build and package → dist\RetroHub-<version>-windows-x64.zip
+.\scripts\package-windows.ps1
+```
+
+The zip is portable: unpack it anywhere and run `RetroHub.exe`. The exe is not code-signed, so
+SmartScreen may say *Windows protected your PC* on first launch: choose **More info → Run anyway**.
+
 ## Setup: cores, BIOS and games
 
-Everything lives in one folder:
+Everything lives in one folder: `~/Library/Application Support/RetroHub/` on macOS,
+`%APPDATA%\RetroHub\` on Windows.
 
 ```
-~/Library/Application Support/RetroHub/
-├── cores/        libretro cores (*.dylib)
+RetroHub/
+├── cores/        libretro cores (*.dylib on macOS, *.dll on Windows)
 ├── bios/         BIOS / firmware files (system directory for cores)
 ├── roms/         default game folder (add more in Settings → General)
 ├── saves/        cartridge saves when "Save next to the ROM" is off
@@ -83,21 +112,28 @@ Everything lives in one folder:
 ├── covers/       your own cover art (optional, see below)
 ├── db/           optional No-Intro / Redump .dat files for proper game names
 ├── config.toml   settings
-└── library.toml  library, play time, favorites
+├── library.toml  library, play time, favorites
+└── retrohub.log  log of the last run (when not started from a terminal)
 ```
 
-Set `RETROHUB_HOME=/some/folder` to use a different location.
+Set the `RETROHUB_HOME` environment variable to use a different location (for example a folder
+next to `RetroHub.exe` for a portable install).
 
-1. **Cores.** Run `./scripts/download-cores.sh`. It fetches a recommended set (a primary and a
-   fallback per console) from the official libretro buildbot for your architecture. Use `--all`
-   for every known core, or `--only mgba,snes9x` to pick. To download by hand instead, see
-   [docs/cores.md](docs/cores.md), which has buildbot links for every core.
+1. **Cores.** Cores are built for one platform: macOS needs `.dylib` cores, Windows `.dll` cores.
+   - macOS: `./scripts/download-cores.sh` (`--all` for every known core, `--only mgba,snes9x`
+     to pick).
+   - Windows: right-click `scripts\download-cores.ps1` → **Run with PowerShell**, or
+     `powershell -ExecutionPolicy Bypass -File .\scripts\download-cores.ps1 [-All] [-Only mgba,snes9x]`.
+
+   Both fetch a recommended set (a primary and a fallback per console) from the official
+   libretro buildbot. To download by hand instead, see [docs/cores.md](docs/cores.md), which has
+   buildbot links for every core on both platforms.
 2. **BIOS.** Copy your own BIOS dumps into `bios/`. [docs/bios.md](docs/bios.md) lists file names
    and SHA-1 checksums. **Settings → BIOS** shows what is missing.
 3. **Games.** Put them anywhere and add the folder in **Settings → General → Add folder…**, or drop
    them on the window. A sub-folder per console is not required, but helps detection of ambiguous
    formats (`.bin`, `.iso`, `.zip`). Multi-disc games work through `.m3u` playlists.
-4. To try RetroHub right away, `./scripts/download-homebrew.sh` fetches a handful of free,
+4. To try RetroHub right away, `./scripts/download-homebrew.sh` (macOS) fetches a handful of free,
    redistributable homebrew games into `roms/`.
 
 **Cover art.** Put `<game file name>.png` (or `.jpg`) in `covers/<console>/` (console slugs such as
@@ -108,8 +144,9 @@ Set `RETROHUB_HOME=/some/folder` to use a different location.
 Commercial games (for example *Tekken 3*) are not included and cannot be downloaded through
 RetroHub. To play a disc you own:
 
-1. **Rip it** with a CD drive to BIN/CUE. With [cdrdao](https://cdrdao.sourceforge.net/)
-   (`brew install cdrdao`), run
+1. **Rip it** with a CD drive to BIN/CUE. On Windows, disc-imaging tools such as ImgBurn
+   (*Create image file from disc*) produce BIN/CUE directly. On macOS, with
+   [cdrdao](https://cdrdao.sourceforge.net/) (`brew install cdrdao`), run
    `cdrdao read-cd --read-raw --datafile "Tekken 3.bin" "Tekken 3.toc"`, then
    `toc2cue "Tekken 3.toc" "Tekken 3.cue"`. Optionally compress it to a single file with
    MAME's `chdman createcd -i "Tekken 3.cue" -o "Tekken 3.chd"`.
@@ -135,6 +172,8 @@ RetroHub. To play a disc you own:
 
 ### Hotkeys (in game)
 
+⇧ is Shift, ⌘ is Command (macOS) and ⌃ is Control.
+
 | Action | Key |
 |---|---|
 | Pause menu | Esc, or F1 |
@@ -143,7 +182,7 @@ RetroHub. To play a disc you own:
 | Reset | ⇧R |
 | Fast-forward 2× (toggle) | ⇧F |
 | Screenshot | ⇧S |
-| Fullscreen | F11, or ⌃⌘F |
+| Fullscreen | F11; also ⌃⌘F on macOS, Alt+Enter on Windows |
 | FPS overlay | F3 |
 | Mute | F9 |
 
@@ -155,8 +194,8 @@ All hotkeys can be changed in `config.toml` (`[hotkeys]`).
 
 Library shortcuts:
 
-- Arrow keys move through the grid, Return plays, and typing (or `/`, ⌘F) searches.
-- ⌘O opens a game, ⌘R rescans, ⌘, opens Settings.
+- Arrow keys move through the grid, Return plays, and typing (or `/`, ⌘F / Ctrl+F) searches.
+- ⌘O / Ctrl+O opens a game, ⌘R / Ctrl+R rescans, ⌘, / Ctrl+, opens Settings.
 
 The pause menu offers Resume, Save state, Load state (with a slot grid), Reset, Screenshot,
 Core options, Settings and Quit to library. Navigate it with the arrow keys, Return and Backspace,
@@ -164,7 +203,8 @@ or with a controller.
 
 ## Controllers
 
-1. **Connect.** Plug in a controller over USB, or pair it in *System Settings → Bluetooth*. Xbox,
+1. **Connect.** Plug in a controller over USB, or pair it over Bluetooth (*System Settings →
+   Bluetooth* on macOS, *Settings → Bluetooth & devices* on Windows). Xbox,
    PlayStation (DualShock 4 / DualSense), Switch Pro and most USB pads work. RetroHub shows a
    message when a controller connects. It doesn't need a restart; controllers can come and go at
    any time.
@@ -200,19 +240,24 @@ options**. They are saved per core.
 
 ## Troubleshooting
 
-- **"No core installed for …"** Run `./scripts/download-cores.sh`, then **Settings → Cores →
-  Rescan**.
-- **A core will not load ("damaged" or "cannot be opened").** Clear the quarantine flag with
-  `xattr -dr com.apple.quarantine ~/Library/Application\ Support/RetroHub/cores`.
+- **"No core installed for …"** Run the download script for your platform, then **Settings →
+  Cores → Rescan**.
+- **A core will not load ("damaged" or "cannot be opened") on macOS.** Clear the quarantine flag
+  with `xattr -dr com.apple.quarantine ~/Library/Application\ Support/RetroHub/cores`.
+- **A core will not load on Windows.** Make sure it is the 64-bit `.dll` from the
+  `windows/x86_64` buildbot folder, not a macOS `.dylib`.
 - **"BIOS file missing."** See [docs/bios.md](docs/bios.md). For PlayStation, RetroHub switches to
   PCSX ReARMed (built-in BIOS) automatically unless you picked another core for that game or console.
-- **"… crashed (SIGSEGV)."** That is a bug in the core, or a bad dump. Choose another core in the
+- **"… crashed (SIGSEGV)" / "… crashed (access violation)".** That is a bug in the core, or a bad dump. Choose another core in the
   dialog. The crashed core stays disabled until RetroHub restarts.
-- **Nintendo 64.** Both N64 cores default to the accurate *angrylion* software renderer, because
-  Mupen64Plus-Next's GLideN64 renderer draws only black on Apple's OpenGL. See
+- **Nintendo 64 on macOS.** Both N64 cores default to the accurate *angrylion* software renderer,
+  because Mupen64Plus-Next's GLideN64 renderer draws only black on Apple's OpenGL. On Windows,
+  Mupen64Plus-Next uses GLideN64 (with internal-resolution upscaling). See
   [docs/cores.md](docs/cores.md#notes-on-specific-consoles).
-- **Logs.** Start from a terminal with `RUST_LOG=info ./dist/RetroHub.app/Contents/MacOS/retrohub`.
-  Add `RETROHUB_GL_DEBUG=1` or `RETROHUB_GL_TRACE=1` to diagnose OpenGL cores.
+- **Logs.** `retrohub.log` in the data folder holds the last run. For live output, start from a
+  terminal: `RUST_LOG=info ./dist/RetroHub.app/Contents/MacOS/retrohub` on macOS, or
+  `$env:RUST_LOG="info"; .\RetroHub.exe` in PowerShell. Add `RETROHUB_GL_DEBUG=1` or
+  `RETROHUB_GL_TRACE=1` to diagnose OpenGL cores.
 
 ## Development
 
@@ -221,7 +266,7 @@ The workspace has six crates:
 | Crate | Role |
 |---|---|
 | `retro-common` | Console and core tables, BIOS checks, ROM detection, archives, config, library, paths |
-| `retro-core` | Loads cores (`libloading`), implements the libretro API, runs the emulator thread, OpenGL contexts, crash guard |
+| `retro-core` | Loads cores (`libloading`), implements the libretro API, runs the emulator thread, OpenGL contexts (CGL on macOS, WGL on Windows), crash guard (signals on macOS, structured exceptions on Windows) |
 | `retro-input` | Keyboard state and gamepads (`gilrs`), mapping to RetroPad ports |
 | `retro-audio` | `cpal` output, lock-free ring buffer, `rubato` resampler with dynamic rate control |
 | `retro-video` | Pixel-format conversion, scaling and CRT / scanline filters |
@@ -246,19 +291,27 @@ cargo run -p retro-core --bin retro-headless -- \
   --rom game.gba --frames 600 --shots 300,600 --out /tmp/shot
 ```
 
+`.github/workflows/build.yml` runs formatting, clippy and the tests on macOS and Windows for
+every push and pull request, then packages both builds. From macOS you can type-check the
+non-UI crates for Windows with `cargo check -p retro-core --target x86_64-pc-windows-msvc`; the
+app itself is built on Windows.
+
 ### What was tested
 
-During development RetroHub was played with freely distributable homebrew on:
+During development RetroHub was played on macOS, mostly with freely distributable homebrew, on:
 
 - NES, SNES, Game Boy / Color, GBA, Genesis, Master System, Nintendo 64, PlayStation (HLE BIOS),
   arcade and Commodore 64.
 
 Details per core are in [docs/cores.md](docs/cores.md#tested-during-development).
 
-- Commercial games were **not** tested.
+- The only commercial game tried was a user-supplied *Super Mario Bros.* (NES) dump, which ran from
+  its `.zip` (headless). Others were **not** tested.
+- The Windows build is compiled, linted and unit-tested by CI on Windows, but it has not yet been
+  played on a Windows PC.
 - Consoles that need a BIOS (Beetle PSX HW, Saturn, Dreamcast with BIOS, PS2) were not run
   without one.
 
 ### Not planned
 
-Netplay, cheats, downloading cores from inside the app, Windows / Linux, iOS.
+Netplay, cheats, downloading cores from inside the app, Linux, iOS.

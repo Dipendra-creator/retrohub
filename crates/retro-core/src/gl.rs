@@ -1,12 +1,14 @@
 //! OpenGL bridge for hardware-rendered cores (`RETRO_ENVIRONMENT_SET_HW_RENDER`).
 //!
-//! macOS still ships OpenGL (4.1 core / 2.1 legacy) through CGL. RetroHub
-//! creates an offscreen CGL context on the emulator thread, gives the core a
-//! framebuffer object to render into, and after every `retro_run` reads the
-//! frame back (`glReadPixels` in BGRA, the native fast path) so it can travel
-//! through the same Metal presentation path as software frames.
+//! RetroHub creates an offscreen OpenGL context on the emulator thread, gives
+//! the core a framebuffer object to render into, and after every `retro_run`
+//! reads the frame back (`glReadPixels` in BGRA, the native fast path) so it
+//! travels through the same presentation path as software frames.
+//!
+//! The context comes from the platform layer in [`sys`]: CGL on macOS (OpenGL
+//! 4.1 core / 2.1 legacy), WGL on Windows (a hidden helper window; whatever the
+//! driver offers, usually 4.6). Everything above it is plain OpenGL.
 
-use libloading::Library;
 use std::ffi::{c_char, c_void, CStr};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::OnceLock;
@@ -43,37 +45,6 @@ const GL_COLOR_BUFFER_BIT: u32 = 0x4000;
 const GL_DEPTH_BUFFER_BIT: u32 = 0x0100;
 const GL_STENCIL_BUFFER_BIT: u32 = 0x0400;
 
-// CGL
-type CGLPixelFormatObj = *mut c_void;
-type CGLContextObj = *mut c_void;
-const K_CGLPFA_ACCELERATED: u32 = 73;
-const K_CGLPFA_OPENGL_PROFILE: u32 = 99;
-const K_CGLPFA_COLOR_SIZE: u32 = 8;
-const K_CGLPFA_ALPHA_SIZE: u32 = 11;
-const K_CGLPFA_DEPTH_SIZE: u32 = 12;
-const K_CGLPFA_STENCIL_SIZE: u32 = 13;
-const K_CGLPFA_ALLOW_OFFLINE_RENDERERS: u32 = 96;
-const K_CGLOGLP_VERSION_LEGACY: u32 = 0x1000;
-const K_CGLOGLP_VERSION_3_2_CORE: u32 = 0x3200;
-
-const GL_FRAMEWORK: &str = "/System/Library/Frameworks/OpenGL.framework/OpenGL";
-
-/// The framework handle, shared by `get_proc_address`.
-fn gl_lib() -> Option<&'static Library> {
-    static LIB: OnceLock<Option<Library>> = OnceLock::new();
-    LIB.get_or_init(|| {
-        // SAFETY: loading a system framework with no initialisers of concern.
-        match unsafe { Library::new(GL_FRAMEWORK) } {
-            Ok(l) => Some(l),
-            Err(e) => {
-                log::error!("OpenGL framework unavailable: {e}");
-                None
-            }
-        }
-    })
-    .as_ref()
-}
-
 /// Resolve a GL entry point for the core (`retro_hw_get_proc_address_t`).
 ///
 /// # Safety
@@ -82,11 +53,10 @@ pub unsafe extern "C" fn get_proc_address(sym: *const c_char) -> Option<unsafe e
     if sym.is_null() {
         return None;
     }
-    let lib = gl_lib()?;
-    let name = CStr::from_ptr(sym).to_bytes_with_nul();
-    let found = lib.get::<unsafe extern "C" fn()>(name).ok().map(|s| *s);
+    let name = CStr::from_ptr(sym);
+    let found = sys::proc_address(name);
     if found.is_none() {
-        log::debug!("GL symbol not available: {}", CStr::from_ptr(sym).to_string_lossy());
+        log::debug!("GL symbol not available: {}", name.to_string_lossy());
     }
     if trace_enabled() {
         if let Some(real) = found {
@@ -98,8 +68,8 @@ pub unsafe extern "C" fn get_proc_address(sym: *const c_char) -> Option<unsafe e
                     geterr: *mut c_void,
                 ) -> *mut c_void;
             }
-            let getiv = lib.get::<unsafe extern "C" fn()>(b"glGetIntegerv\0").ok().map(|s| *s as *mut c_void);
-            let geterr = lib.get::<unsafe extern "C" fn()>(b"glGetError\0").ok().map(|s| *s as *mut c_void);
+            let getiv = sys::proc_address(c"glGetIntegerv").map(|f| f as *mut c_void);
+            let geterr = sys::proc_address(c"glGetError").map(|f| f as *mut c_void);
             let w = retrohub_gltrace_wrap(
                 sym,
                 real as *mut c_void,
@@ -141,10 +111,18 @@ macro_rules! gl_fns {
         #[allow(non_snake_case)]
         struct GlFns { $($name: unsafe extern "C" fn($($arg),*) $(-> $ret)?,)* }
         impl GlFns {
-            fn load(lib: &Library) -> Result<Self, String> {
-                // SAFETY: the signatures match the OpenGL specification.
+            /// Resolve every entry point. Call with the context current: on
+            /// Windows, extension functions only resolve then.
+            fn load() -> Result<Self, String> {
+                // SAFETY: the signatures match the OpenGL specification, and
+                // a resolved symbol is a function of that signature.
                 unsafe {
-                    Ok(Self { $($name: *lib.get(concat!(stringify!($name), "\0").as_bytes()).map_err(|e| format!("{}: {e}", stringify!($name)))?,)* })
+                    Ok(Self { $($name: {
+                        let name = concat!(stringify!($name), "\0");
+                        let f = sys::proc_address(CStr::from_bytes_with_nul_unchecked(name.as_bytes()))
+                            .ok_or_else(|| format!("OpenGL function {} not available", stringify!($name)))?;
+                        std::mem::transmute::<unsafe extern "C" fn(), unsafe extern "C" fn($($arg),*) $(-> $ret)?>(f)
+                    },)* })
                 }
             }
         }
@@ -178,35 +156,9 @@ gl_fns! {
     glGetString: fn(GLenum) -> *const u8;
 }
 
-#[allow(non_snake_case)]
-struct CglFns {
-    CGLChoosePixelFormat: unsafe extern "C" fn(*const u32, *mut CGLPixelFormatObj, *mut GLint) -> i32,
-    CGLCreateContext: unsafe extern "C" fn(CGLPixelFormatObj, CGLContextObj, *mut CGLContextObj) -> i32,
-    CGLDestroyPixelFormat: unsafe extern "C" fn(CGLPixelFormatObj) -> i32,
-    CGLSetCurrentContext: unsafe extern "C" fn(CGLContextObj) -> i32,
-    CGLDestroyContext: unsafe extern "C" fn(CGLContextObj) -> i32,
-}
-
-impl CglFns {
-    fn load(lib: &Library) -> Result<Self, String> {
-        // SAFETY: signatures match <OpenGL/OpenGL.h>.
-        unsafe {
-            Ok(Self {
-                CGLChoosePixelFormat: *lib.get(b"CGLChoosePixelFormat\0").map_err(|e| e.to_string())?,
-                CGLCreateContext: *lib.get(b"CGLCreateContext\0").map_err(|e| e.to_string())?,
-                CGLDestroyPixelFormat: *lib.get(b"CGLDestroyPixelFormat\0").map_err(|e| e.to_string())?,
-                CGLSetCurrentContext: *lib.get(b"CGLSetCurrentContext\0").map_err(|e| e.to_string())?,
-                CGLDestroyContext: *lib.get(b"CGLDestroyContext\0").map_err(|e| e.to_string())?,
-            })
-        }
-    }
-}
-
 /// Offscreen GL context + render target.
 pub struct GlContext {
-    cgl: CglFns,
     gl: GlFns,
-    ctx: CGLContextObj,
     fbo: GLuint,
     color_tex: GLuint,
     depth_rb: GLuint,
@@ -216,6 +168,8 @@ pub struct GlContext {
     stencil: bool,
     pub core_profile: bool,
     readback: Vec<u8>,
+    // Last: dropped after `Drop::drop` has deleted the GL objects.
+    ctx: sys::Context,
 }
 
 // SAFETY: the context is only made current and used on the emulator thread;
@@ -223,48 +177,14 @@ pub struct GlContext {
 unsafe impl Send for GlContext {}
 
 impl GlContext {
-    /// Create a context. `core_profile` selects the 3.2+ core profile (4.1 on
-    /// current macOS); otherwise the 2.1 legacy profile.
-    pub fn new(core_profile: bool, depth: bool, stencil: bool) -> Result<Self, String> {
-        let lib = gl_lib().ok_or("OpenGL framework not found")?;
-        let cgl = CglFns::load(lib)?;
-        let gl = GlFns::load(lib)?;
-        let profile = if core_profile { K_CGLOGLP_VERSION_3_2_CORE } else { K_CGLOGLP_VERSION_LEGACY };
-        let attrs = [
-            K_CGLPFA_ACCELERATED,
-            K_CGLPFA_OPENGL_PROFILE,
-            profile,
-            K_CGLPFA_COLOR_SIZE,
-            24,
-            K_CGLPFA_ALPHA_SIZE,
-            8,
-            K_CGLPFA_DEPTH_SIZE,
-            24,
-            K_CGLPFA_STENCIL_SIZE,
-            8,
-            K_CGLPFA_ALLOW_OFFLINE_RENDERERS,
-            0,
-        ];
-        let mut pix: CGLPixelFormatObj = std::ptr::null_mut();
-        let mut npix: GLint = 0;
-        let mut ctx: CGLContextObj = std::ptr::null_mut();
-        // SAFETY: valid, zero-terminated attribute list and out-pointers.
-        unsafe {
-            let err = (cgl.CGLChoosePixelFormat)(attrs.as_ptr(), &mut pix, &mut npix);
-            if err != 0 || pix.is_null() {
-                return Err(format!("CGLChoosePixelFormat failed ({err})"));
-            }
-            let err = (cgl.CGLCreateContext)(pix, std::ptr::null_mut(), &mut ctx);
-            (cgl.CGLDestroyPixelFormat)(pix);
-            if err != 0 || ctx.is_null() {
-                return Err(format!("CGLCreateContext failed ({err})"));
-            }
-            (cgl.CGLSetCurrentContext)(ctx);
-        }
+    /// Create a context and make it current. `core_profile` selects a 3.2+
+    /// core profile (`version` is the core's request); otherwise a legacy /
+    /// compatibility context.
+    pub fn new(core_profile: bool, version: (u32, u32), depth: bool, stencil: bool) -> Result<Self, String> {
+        let ctx = sys::Context::new(core_profile, version)?;
+        let gl = GlFns::load()?;
         let mut this = Self {
-            cgl,
             gl,
-            ctx,
             fbo: 0,
             color_tex: 0,
             depth_rb: 0,
@@ -274,6 +194,7 @@ impl GlContext {
             stencil,
             core_profile,
             readback: Vec::new(),
+            ctx,
         };
         // SAFETY: context is current.
         unsafe {
@@ -296,10 +217,7 @@ impl GlContext {
     }
 
     pub fn make_current(&self) {
-        // SAFETY: ctx is a live context owned by self.
-        unsafe {
-            (self.cgl.CGLSetCurrentContext)(self.ctx);
-        }
+        self.ctx.make_current();
     }
 
     /// (Re)allocate the render target storage, keeping the same object ids so
@@ -440,9 +358,391 @@ impl Drop for GlContext {
             (self.gl.glDeleteFramebuffers)(1, &self.fbo);
             (self.gl.glDeleteTextures)(1, &self.color_tex);
             (self.gl.glDeleteRenderbuffers)(1, &self.depth_rb);
-            (self.cgl.CGLSetCurrentContext)(std::ptr::null_mut());
-            (self.cgl.CGLDestroyContext)(self.ctx);
         }
         CURRENT_FBO.store(0, Ordering::Relaxed);
+    }
+}
+
+/// macOS: CGL from the system OpenGL framework.
+#[cfg(target_os = "macos")]
+mod sys {
+    use libloading::Library;
+    use std::ffi::{c_void, CStr};
+    use std::sync::OnceLock;
+
+    type CGLPixelFormatObj = *mut c_void;
+    type CGLContextObj = *mut c_void;
+    const K_CGLPFA_ACCELERATED: u32 = 73;
+    const K_CGLPFA_OPENGL_PROFILE: u32 = 99;
+    const K_CGLPFA_COLOR_SIZE: u32 = 8;
+    const K_CGLPFA_ALPHA_SIZE: u32 = 11;
+    const K_CGLPFA_DEPTH_SIZE: u32 = 12;
+    const K_CGLPFA_STENCIL_SIZE: u32 = 13;
+    const K_CGLPFA_ALLOW_OFFLINE_RENDERERS: u32 = 96;
+    const K_CGLOGLP_VERSION_LEGACY: u32 = 0x1000;
+    const K_CGLOGLP_VERSION_3_2_CORE: u32 = 0x3200;
+
+    const GL_FRAMEWORK: &str = "/System/Library/Frameworks/OpenGL.framework/OpenGL";
+
+    fn gl_lib() -> Option<&'static Library> {
+        static LIB: OnceLock<Option<Library>> = OnceLock::new();
+        LIB.get_or_init(|| {
+            // SAFETY: loading a system framework with no initialisers of concern.
+            match unsafe { Library::new(GL_FRAMEWORK) } {
+                Ok(l) => Some(l),
+                Err(e) => {
+                    log::error!("OpenGL framework unavailable: {e}");
+                    None
+                }
+            }
+        })
+        .as_ref()
+    }
+
+    /// Every GL function (core and extension) is exported by the framework.
+    pub fn proc_address(name: &CStr) -> Option<unsafe extern "C" fn()> {
+        let lib = gl_lib()?;
+        // SAFETY: looking up a symbol; the caller casts it to the right type.
+        unsafe { lib.get::<unsafe extern "C" fn()>(name.to_bytes_with_nul()).ok().map(|s| *s) }
+    }
+
+    #[allow(non_snake_case)]
+    struct CglFns {
+        CGLChoosePixelFormat: unsafe extern "C" fn(*const u32, *mut CGLPixelFormatObj, *mut i32) -> i32,
+        CGLCreateContext: unsafe extern "C" fn(CGLPixelFormatObj, CGLContextObj, *mut CGLContextObj) -> i32,
+        CGLDestroyPixelFormat: unsafe extern "C" fn(CGLPixelFormatObj) -> i32,
+        CGLSetCurrentContext: unsafe extern "C" fn(CGLContextObj) -> i32,
+        CGLDestroyContext: unsafe extern "C" fn(CGLContextObj) -> i32,
+    }
+
+    impl CglFns {
+        fn load(lib: &Library) -> Result<Self, String> {
+            // SAFETY: signatures match <OpenGL/OpenGL.h>.
+            unsafe {
+                Ok(Self {
+                    CGLChoosePixelFormat: *lib.get(b"CGLChoosePixelFormat\0").map_err(|e| e.to_string())?,
+                    CGLCreateContext: *lib.get(b"CGLCreateContext\0").map_err(|e| e.to_string())?,
+                    CGLDestroyPixelFormat: *lib.get(b"CGLDestroyPixelFormat\0").map_err(|e| e.to_string())?,
+                    CGLSetCurrentContext: *lib.get(b"CGLSetCurrentContext\0").map_err(|e| e.to_string())?,
+                    CGLDestroyContext: *lib.get(b"CGLDestroyContext\0").map_err(|e| e.to_string())?,
+                })
+            }
+        }
+    }
+
+    pub struct Context {
+        cgl: CglFns,
+        ctx: CGLContextObj,
+    }
+
+    impl Context {
+        /// macOS offers exactly two profiles: 2.1 legacy and 4.1 core (for any
+        /// 3.2+ request), so the requested version is not needed.
+        pub fn new(core_profile: bool, _version: (u32, u32)) -> Result<Self, String> {
+            let lib = gl_lib().ok_or("OpenGL framework not found")?;
+            let cgl = CglFns::load(lib)?;
+            let profile = if core_profile { K_CGLOGLP_VERSION_3_2_CORE } else { K_CGLOGLP_VERSION_LEGACY };
+            let attrs = [
+                K_CGLPFA_ACCELERATED,
+                K_CGLPFA_OPENGL_PROFILE,
+                profile,
+                K_CGLPFA_COLOR_SIZE,
+                24,
+                K_CGLPFA_ALPHA_SIZE,
+                8,
+                K_CGLPFA_DEPTH_SIZE,
+                24,
+                K_CGLPFA_STENCIL_SIZE,
+                8,
+                K_CGLPFA_ALLOW_OFFLINE_RENDERERS,
+                0,
+            ];
+            let mut pix: CGLPixelFormatObj = std::ptr::null_mut();
+            let mut npix = 0;
+            let mut ctx: CGLContextObj = std::ptr::null_mut();
+            // SAFETY: valid, zero-terminated attribute list and out-pointers.
+            unsafe {
+                let err = (cgl.CGLChoosePixelFormat)(attrs.as_ptr(), &mut pix, &mut npix);
+                if err != 0 || pix.is_null() {
+                    return Err(format!("CGLChoosePixelFormat failed ({err})"));
+                }
+                let err = (cgl.CGLCreateContext)(pix, std::ptr::null_mut(), &mut ctx);
+                (cgl.CGLDestroyPixelFormat)(pix);
+                if err != 0 || ctx.is_null() {
+                    return Err(format!("CGLCreateContext failed ({err})"));
+                }
+                (cgl.CGLSetCurrentContext)(ctx);
+            }
+            Ok(Self { cgl, ctx })
+        }
+
+        pub fn make_current(&self) {
+            // SAFETY: ctx is a live context owned by self.
+            unsafe {
+                (self.cgl.CGLSetCurrentContext)(self.ctx);
+            }
+        }
+    }
+
+    impl Drop for Context {
+        fn drop(&mut self) {
+            // SAFETY: ctx is owned by self and no longer used after this.
+            unsafe {
+                (self.cgl.CGLSetCurrentContext)(std::ptr::null_mut());
+                (self.cgl.CGLDestroyContext)(self.ctx);
+            }
+        }
+    }
+}
+
+/// Windows: WGL on a hidden helper window owned by the emulator thread.
+#[cfg(windows)]
+mod sys {
+    use std::ffi::{c_void, CStr};
+    use std::sync::OnceLock;
+    use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::Graphics::Gdi::{GetDC, ReleaseDC, HDC};
+    use windows_sys::Win32::Graphics::OpenGL::{
+        wglCreateContext, wglDeleteContext, wglGetProcAddress, wglMakeCurrent, ChoosePixelFormat, SetPixelFormat,
+        HGLRC, PFD_DOUBLEBUFFER, PFD_DRAW_TO_WINDOW, PFD_SUPPORT_OPENGL, PFD_TYPE_RGBA, PIXELFORMATDESCRIPTOR,
+    };
+    use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, PeekMessageW, RegisterClassExW,
+        TranslateMessage, CS_OWNDC, MSG, PM_REMOVE, WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_OVERLAPPEDWINDOW,
+    };
+
+    const WGL_CONTEXT_MAJOR_VERSION_ARB: i32 = 0x2091;
+    const WGL_CONTEXT_MINOR_VERSION_ARB: i32 = 0x2092;
+    const WGL_CONTEXT_PROFILE_MASK_ARB: i32 = 0x9126;
+    const WGL_CONTEXT_CORE_PROFILE_BIT_ARB: i32 = 0x0001;
+    type CreateContextAttribs = unsafe extern "system" fn(HDC, HGLRC, *const i32) -> HGLRC;
+
+    fn wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    /// `opengl32.dll` exports GL 1.1; everything newer comes from the driver
+    /// through `wglGetProcAddress`.
+    fn opengl32() -> usize {
+        static LIB: OnceLock<usize> = OnceLock::new();
+        // SAFETY: loading a system DLL by name.
+        *LIB.get_or_init(|| unsafe { LoadLibraryW(wide("opengl32.dll").as_ptr()) as usize })
+    }
+
+    pub fn proc_address(name: &CStr) -> Option<unsafe extern "C" fn()> {
+        // SAFETY: plain symbol lookups; the caller casts to the right type.
+        unsafe {
+            let p = wglGetProcAddress(name.as_ptr().cast());
+            // Some drivers return small sentinel values instead of NULL.
+            let f = match p.map(|f| f as usize) {
+                Some(v) if !matches!(v, 1 | 2 | 3 | usize::MAX) => p,
+                _ => {
+                    let lib = opengl32();
+                    if lib == 0 {
+                        return None;
+                    }
+                    GetProcAddress(lib as *mut c_void, name.as_ptr().cast())
+                }
+            };
+            f.map(|f| std::mem::transmute::<unsafe extern "system" fn() -> isize, unsafe extern "C" fn()>(f))
+        }
+    }
+
+    fn window_class() -> Result<&'static [u16], String> {
+        static CLASS: OnceLock<Result<Vec<u16>, String>> = OnceLock::new();
+        CLASS
+            .get_or_init(|| {
+                let name = wide("RetroHubGL");
+                // SAFETY: a static class description with the default window procedure.
+                unsafe {
+                    let wc = WNDCLASSEXW {
+                        cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
+                        style: CS_OWNDC,
+                        lpfnWndProc: Some(DefWindowProcW),
+                        hInstance: GetModuleHandleW(std::ptr::null()),
+                        lpszClassName: name.as_ptr(),
+                        ..std::mem::zeroed()
+                    };
+                    if RegisterClassExW(&wc) == 0 {
+                        return Err("RegisterClassExW failed".into());
+                    }
+                }
+                Ok(name)
+            })
+            .as_deref()
+            .map_err(|e| e.clone())
+    }
+
+    pub struct Context {
+        hwnd: HWND,
+        hdc: HDC,
+        ctx: HGLRC,
+    }
+
+    impl Context {
+        pub fn new(core_profile: bool, version: (u32, u32)) -> Result<Self, String> {
+            let class = window_class()?;
+            // SAFETY: Win32 calls on handles created here and released in Drop
+            // (or on the error paths below).
+            unsafe {
+                let title = wide("RetroHub GL");
+                let hwnd = CreateWindowExW(
+                    WS_EX_TOOLWINDOW,
+                    class.as_ptr(),
+                    title.as_ptr(),
+                    WS_OVERLAPPEDWINDOW,
+                    0,
+                    0,
+                    64,
+                    64,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    GetModuleHandleW(std::ptr::null()),
+                    std::ptr::null(),
+                );
+                if hwnd.is_null() {
+                    return Err("could not create the OpenGL helper window".into());
+                }
+                let hdc = GetDC(hwnd);
+                let pfd = PIXELFORMATDESCRIPTOR {
+                    nSize: std::mem::size_of::<PIXELFORMATDESCRIPTOR>() as u16,
+                    nVersion: 1,
+                    dwFlags: PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER,
+                    iPixelType: PFD_TYPE_RGBA,
+                    cColorBits: 32,
+                    cAlphaBits: 8,
+                    cDepthBits: 24,
+                    cStencilBits: 8,
+                    ..Default::default()
+                };
+                let fail = |msg: &str| {
+                    ReleaseDC(hwnd, hdc);
+                    DestroyWindow(hwnd);
+                    Err(msg.to_string())
+                };
+                let format = ChoosePixelFormat(hdc, &pfd);
+                if format == 0 || SetPixelFormat(hdc, format, &pfd) == 0 {
+                    return fail("no OpenGL pixel format (is a graphics driver installed?)");
+                }
+                let legacy = wglCreateContext(hdc);
+                if legacy.is_null() || wglMakeCurrent(hdc, legacy) == 0 {
+                    return fail("wglCreateContext failed (is a graphics driver installed?)");
+                }
+                let mut ctx = legacy;
+                if core_profile {
+                    // Ask for at least 3.2 core; drivers return their newest.
+                    let (major, minor) =
+                        if version.0 > 3 || (version.0 == 3 && version.1 >= 2) { version } else { (3, 2) };
+                    match proc_address(c"wglCreateContextAttribsARB") {
+                        Some(f) => {
+                            let create: CreateContextAttribs = std::mem::transmute(f);
+                            let attrs = [
+                                WGL_CONTEXT_MAJOR_VERSION_ARB,
+                                major as i32,
+                                WGL_CONTEXT_MINOR_VERSION_ARB,
+                                minor as i32,
+                                WGL_CONTEXT_PROFILE_MASK_ARB,
+                                WGL_CONTEXT_CORE_PROFILE_BIT_ARB,
+                                0,
+                            ];
+                            let core = create(hdc, std::ptr::null_mut(), attrs.as_ptr());
+                            if !core.is_null() && wglMakeCurrent(hdc, core) != 0 {
+                                wglDeleteContext(legacy);
+                                ctx = core;
+                            } else {
+                                // A compatibility context exposes the same
+                                // features on Windows drivers; carry on with it.
+                                log::warn!(
+                                    "OpenGL {major}.{minor} core profile unavailable; using a compatibility context"
+                                );
+                                wglMakeCurrent(hdc, legacy);
+                            }
+                        }
+                        None => log::warn!("wglCreateContextAttribsARB missing; using a compatibility context"),
+                    }
+                }
+                Ok(Self { hwnd, hdc, ctx })
+            }
+        }
+
+        pub fn make_current(&self) {
+            // SAFETY: handles owned by self. Also drain the helper window's
+            // queue: this thread has no other message loop.
+            unsafe {
+                let mut msg: MSG = std::mem::zeroed();
+                while PeekMessageW(&mut msg, self.hwnd, 0, 0, PM_REMOVE) != 0 {
+                    TranslateMessage(&msg);
+                    DispatchMessageW(&msg);
+                }
+                wglMakeCurrent(self.hdc, self.ctx);
+            }
+        }
+    }
+
+    impl Drop for Context {
+        fn drop(&mut self) {
+            // SAFETY: handles owned by self and no longer used after this.
+            unsafe {
+                wglMakeCurrent(std::ptr::null_mut(), std::ptr::null_mut());
+                wglDeleteContext(self.ctx);
+                ReleaseDC(self.hwnd, self.hdc);
+                DestroyWindow(self.hwnd);
+            }
+        }
+    }
+}
+
+/// Other platforms: no hardware rendering (software cores still run).
+#[cfg(not(any(target_os = "macos", windows)))]
+mod sys {
+    use std::ffi::CStr;
+
+    pub fn proc_address(_name: &CStr) -> Option<unsafe extern "C" fn()> {
+        None
+    }
+
+    pub struct Context;
+
+    impl Context {
+        pub fn new(_core_profile: bool, _version: (u32, u32)) -> Result<Self, String> {
+            Err("hardware-rendered cores are not supported on this platform yet".into())
+        }
+
+        pub fn make_current(&self) {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Render a known colour into the core's framebuffer and read it back
+    /// through the same path frames take. Skips where no usable OpenGL driver
+    /// exists (CI machines without a GPU).
+    #[test]
+    fn offscreen_clear_and_readback() {
+        for core_profile in [false, true] {
+            let mut ctx = match GlContext::new(core_profile, (3, 3), true, true) {
+                Ok(c) => c,
+                Err(e) => {
+                    eprintln!("skipping: no OpenGL context ({e})");
+                    return;
+                }
+            };
+            // SAFETY: a valid C string; context current on this thread.
+            unsafe {
+                assert!(get_proc_address(c"glClear".as_ptr()).is_some());
+                (ctx.gl.glBindFramebuffer)(GL_FRAMEBUFFER, get_current_framebuffer() as GLuint);
+                (ctx.gl.glClearColor)(1.0, 0.5, 0.0, 1.0);
+                (ctx.gl.glClear)(GL_COLOR_BUFFER_BIT);
+                (ctx.gl.glBindFramebuffer)(GL_FRAMEBUFFER, 0);
+            }
+            let px = ctx.read_frame(64, 64);
+            assert_eq!(px.len(), 64 * 64 * 4);
+            // BGRA: orange is (0, ~128, 255, 255).
+            let (b, g, r, a) = (px[0], px[1], px[2], px[3]);
+            assert!(b < 8 && (120..=136).contains(&g) && r > 247 && a > 247, "got BGRA {b},{g},{r},{a}");
+        }
     }
 }

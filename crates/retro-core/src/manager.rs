@@ -23,7 +23,7 @@ pub struct CoreManager {
 }
 
 impl CoreManager {
-    /// Scan `dir` for `*_libretro.dylib`. Known cores are identified by file
+    /// Scan `dir` for `*_libretro.dylib` (`.dll` on Windows). Known cores are identified by file
     /// name (no loading, keeps start-up fast); unknown ones are loaded once to
     /// read the extensions they support.
     pub fn scan(dir: &Path) -> Self {
@@ -32,7 +32,8 @@ impl CoreManager {
             for e in rd.flatten() {
                 let p = e.path();
                 let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                if !name.ends_with("_libretro.dylib") {
+                let suffix = format!("_libretro.{}", std::env::consts::DLL_EXTENSION);
+                if !name.to_ascii_lowercase().ends_with(&suffix) {
                     continue;
                 }
                 let id = core_id_from_path(&p);
@@ -90,7 +91,7 @@ impl CoreManager {
 
     /// Installed cores able to run `system`, best first.
     pub fn cores_for(&self, system: SystemId) -> Vec<&InstalledCore> {
-        let order = system.def().cores;
+        let order = system.def().core_order();
         let mut v: Vec<&InstalledCore> = self.cores.iter().filter(|c| c.systems.contains(&system)).collect();
         v.sort_by_key(|c| order.iter().position(|o| *o == c.id).unwrap_or(usize::MAX));
         v

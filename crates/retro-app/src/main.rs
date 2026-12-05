@@ -1,4 +1,7 @@
-//! RetroHub — a native macOS libretro frontend.
+//! RetroHub — a native libretro frontend for macOS and Windows.
+
+// Release builds on Windows are GUI apps: no console window behind them.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod app;
 mod game_view;
@@ -16,25 +19,37 @@ use gpui_kit::*;
 use retro_common::{AppPaths, Config};
 
 fn main() {
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info,gilrs=warn,naga=warn,wgpu=warn"))
-        .format_timestamp_millis()
-        .init();
-
     let paths = AppPaths::resolve();
     paths.ensure();
+
+    // Started from a terminal: log there. Otherwise (Finder, Explorer, the
+    // Start menu) there is nowhere to see stderr, so log to a file instead.
+    let mut logger = env_logger::Builder::from_env(
+        env_logger::Env::default().default_filter_or("info,gilrs=warn,naga=warn,wgpu=warn"),
+    );
+    logger.format_timestamp_millis();
+    if !std::io::IsTerminal::is_terminal(&std::io::stderr()) {
+        if let Ok(file) = std::fs::File::create(paths.root.join("retrohub.log")) {
+            logger.target(env_logger::Target::Pipe(Box::new(file)));
+        }
+    }
+    logger.init();
     let config = Config::load(&paths.config_file);
     log::info!("RetroHub {} — data in {}", env!("CARGO_PKG_VERSION"), paths.root.display());
 
     gpui_kit::application().run(move |cx| {
         gpui_kit::init(cx);
 
+        // `secondary` is ⌘ on macOS and Ctrl on Windows.
         cx.bind_keys([
-            KeyBinding::new("cmd-q", Quit, None),
-            KeyBinding::new("cmd-o", OpenGame, None),
-            KeyBinding::new("cmd-,", ShowSettings, None),
-            KeyBinding::new("cmd-r", RescanLibrary, None),
-            KeyBinding::new("cmd-f", FocusSearch, None),
-            KeyBinding::new("cmd-ctrl-f", ToggleFullscreen, None),
+            KeyBinding::new("secondary-q", Quit, None),
+            KeyBinding::new("secondary-o", OpenGame, None),
+            KeyBinding::new("secondary-,", ShowSettings, None),
+            KeyBinding::new("secondary-r", RescanLibrary, None),
+            KeyBinding::new("secondary-f", FocusSearch, None),
+            // F11 (the in-app hotkey) also works on Windows; macOS keeps F11
+            // for Show Desktop, so it gets the standard ⌃⌘F.
+            KeyBinding::new(if cfg!(target_os = "macos") { "cmd-ctrl-f" } else { "alt-enter" }, ToggleFullscreen, None),
         ]);
         cx.on_action(|_: &Quit, cx| cx.quit());
         cx.set_menus(vec![

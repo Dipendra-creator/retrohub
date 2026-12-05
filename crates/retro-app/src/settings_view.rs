@@ -240,13 +240,12 @@ impl RetroHub {
                         "Change…",
                         Kind::Ghost,
                         cx.listener(|this, _, _, cx| {
-                            if let Some(dir) = rfd::FileDialog::new().set_title("Choose the BIOS folder").pick_folder()
-                            {
+                            this.pick_folder("Use Folder", cx, |this, dir, cx| {
                                 this.config.general.bios_dir = Some(dir);
                                 this.bios_cache = None;
                                 this.apply_config();
                                 cx.notify();
-                            }
+                            });
                         }),
                     ))
                     .child(button(
@@ -285,7 +284,11 @@ impl RetroHub {
             ))
             .child(setting_row(
                 "Internal resolution (3D consoles)",
-                Some("Rendering scale for PlayStation, Dreamcast and PSP cores (N64 renders at native resolution). Applies from the next launch."),
+                Some(if cfg!(target_os = "macos") {
+                    "Rendering scale for PlayStation, Dreamcast and PSP cores (N64 renders at native resolution). Applies from the next launch."
+                } else {
+                    "Rendering scale for N64 (Mupen64Plus-Next), PlayStation, Dreamcast and PSP cores. Applies from the next launch."
+                }),
                 stepper(
                     "upscale",
                     format!("{}×", v.hw_upscale.clamp(1, 8)),
@@ -462,10 +465,15 @@ impl RetroHub {
         }
 
         let hk = self.config.hotkeys.clone();
+        // macOS reserves F11 for Show Desktop unless the user turns that off.
+        let (alt_fullscreen_name, alt_fullscreen_keys) = if cfg!(target_os = "macos") {
+            ("Fullscreen (macOS standard)", "⌃⌘F")
+        } else {
+            ("Fullscreen (alternative)", "Alt+Enter")
+        };
         let hotkeys = [
             ("Fullscreen", hk.fullscreen.clone()),
-            // macOS reserves F11 for Show Desktop unless the user turns that off.
-            ("Fullscreen (macOS standard)", "⌃⌘F".to_string()),
+            (alt_fullscreen_name, alt_fullscreen_keys.to_string()),
             ("Pause menu", hk.pause_menu.clone()),
             ("Pause menu (alternative)", hk.menu_alt.clone()),
             ("Save state", hk.save_state.clone()),
@@ -480,7 +488,7 @@ impl RetroHub {
         ];
         let mut hk_list = div().flex().flex_col();
         for (name, keys) in hotkeys {
-            let literal = keys.contains(' ') || keys.contains('…') || keys.contains('⌘');
+            let literal = keys.contains(' ') || keys.contains('…') || keys.contains('⌘') || keys.contains('+');
             let label = if literal { keys } else { hotkey(&keys).label() };
             hk_list = hk_list.child(
                 div()

@@ -1,0 +1,3 @@
+// Windows resources for RetroHub.exe (compiled by crates/retro-app/build.rs).
+// GPUI embeds the application manifest (DPI awareness, common controls).
+1 ICON "RetroHub.ico"

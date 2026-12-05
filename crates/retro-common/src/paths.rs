@@ -1,6 +1,7 @@
 //! Filesystem layout.
 //!
-//! Everything lives under `~/Library/Application Support/RetroHub/` unless the
+//! Everything lives under `~/Library/Application Support/RetroHub/` on macOS
+//! or `%APPDATA%\RetroHub\` on Windows unless the
 //! `RETROHUB_HOME` environment variable points somewhere else (used by tests and
 //! portable installs).
 

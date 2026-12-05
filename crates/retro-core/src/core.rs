@@ -1,4 +1,4 @@
-//! Dynamically loaded libretro core (`*_libretro.dylib`).
+//! Dynamically loaded libretro core (`*_libretro.dylib` / `*_libretro.dll`).
 
 use crate::ffi::*;
 use anyhow::{bail, Context, Result};
@@ -113,7 +113,7 @@ unsafe fn read_system_info(api: &CoreApi) -> SystemInfo {
     }
 }
 
-/// `fceumm_libretro.dylib` → `fceumm`.
+/// `fceumm_libretro.dylib` (or `.dll`) → `fceumm`.
 pub fn core_id_from_path(path: &Path) -> String {
     let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     stem.strip_suffix("_libretro").unwrap_or(&stem).to_string()

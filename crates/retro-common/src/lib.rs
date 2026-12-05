@@ -1,6 +1,6 @@
 //! Shared building blocks for RetroHub.
 //!
-//! * [`paths`]   – the on-disk layout under `~/Library/Application Support/RetroHub`
+//! * [`paths`]   – the on-disk layout (`~/Library/Application Support/RetroHub`, `%APPDATA%\\RetroHub`)
 //! * [`system`]  – the console / core / BIOS database
 //! * [`config`]  – persisted user settings (`config.toml`)
 //! * [`hash`]    – CRC32 / SHA-1 helpers used for ROM identification

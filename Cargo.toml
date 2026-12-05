@@ -35,10 +35,9 @@ toml = "0.8"
 dirs = "6"
 sha1 = "0.10"
 crc32fast = "1.4"
-zip = { version = "2", default-features = false, features = ["deflate", "deflate64", "bzip2", "lzma"] }
+zip = { version = "2", default-features = false, features = ["deflate", "deflate64", "lzma"] }
 sevenz-rust = "0.6"
 libloading = "0.8"
-libc = "0.2"
 gilrs = "0.11"
 cpal = "0.18"
 rubato = "5"
@@ -46,7 +45,6 @@ audioadapter-buffers = "5.1"
 spin_sleep = "1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 smallvec = "1"
-rfd = "0.18"
 gpui-kit = "=0.8.0"
 cc = "1"
 

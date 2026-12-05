@@ -8,6 +8,9 @@ use gpui_kit::*;
 use retro_common::system::SystemId;
 use std::collections::BTreeMap;
 
+/// The file manager's name in "Show in …".
+const REVEAL_LABEL: &str = if cfg!(target_os = "macos") { "Show in Finder" } else { "Show in Explorer" };
+
 pub const SIDEBAR_W: f32 = 232.0;
 
 impl Render for RetroHub {
@@ -544,7 +547,7 @@ impl RetroHub {
                             cx.notify();
                         }))
                         .into_any_element(),
-                        button("gm-reveal", "Show in Finder", Kind::Ghost, cx.listener(move |_, _, _, cx| cx.reveal_path(&path)))
+                        button("gm-reveal", REVEAL_LABEL, Kind::Ghost, cx.listener(move |_, _, _, cx| cx.reveal_path(&path)))
                             .into_any_element(),
                         button("gm-remove", "Remove", Kind::Danger, cx.listener(move |this, _, _, cx| {
                             this.library.games.retain(|g| g.id != g2);

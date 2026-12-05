@@ -17,10 +17,12 @@ parking_lot.workspace = true
 crossbeam-channel.workspace = true
 image.workspace = true
 smallvec.workspace = true
-rfd.workspace = true
 gpui-kit.workspace = true
 retro-common.workspace = true
 retro-core.workspace = true
 retro-input.workspace = true
 retro-audio.workspace = true
 retro-video.workspace = true
+
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3"

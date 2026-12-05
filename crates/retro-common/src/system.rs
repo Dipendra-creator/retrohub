@@ -74,6 +74,18 @@ pub struct SystemDef {
     pub players: u8,
 }
 
+impl SystemDef {
+    /// `cores` adjusted for this platform. The table lists the macOS order;
+    /// on Windows, Mupen64Plus-Next leads for N64 because its GLideN64
+    /// renderer works there (it draws only black on Apple's OpenGL).
+    pub fn core_order(&self) -> &'static [&'static str] {
+        if !cfg!(target_os = "macos") && self.id == SystemId::N64 {
+            return &["mupen64plus_next", "parallel_n64"];
+        }
+        self.cores
+    }
+}
+
 impl SystemId {
     pub fn def(self) -> &'static SystemDef {
         SYSTEMS.iter().find(|s| s.id == self).expect("every SystemId has a SystemDef")
@@ -119,9 +131,10 @@ impl CoreDef {
     pub fn find(id: &str) -> Option<&'static CoreDef> {
         CORES.iter().find(|c| c.id == id)
     }
-    /// File name on disk / on the buildbot.
+    /// File name on disk / on the buildbot (`.dylib` on macOS, `.dll` on
+    /// Windows).
     pub fn file_name(&self) -> String {
-        format!("{}_libretro.dylib", self.id)
+        format!("{}_libretro.{}", self.id, std::env::consts::DLL_EXTENSION)
     }
 }
 

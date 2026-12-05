@@ -33,7 +33,18 @@ extern "C" {
 pub struct CoreCrash(pub i32);
 
 impl CoreCrash {
+    /// POSIX signal numbers on every platform (on Windows `shim.c` maps the
+    /// structured exception onto them; 100 is a stack overflow).
     pub fn signal_name(&self) -> &'static str {
+        if cfg!(windows) {
+            return match self.0 {
+                11 => "access violation",
+                4 => "illegal instruction",
+                8 => "integer division by zero",
+                100 => "stack overflow",
+                _ => "exception",
+            };
+        }
         match self.0 {
             11 => "SIGSEGV",
             10 => "SIGBUS",

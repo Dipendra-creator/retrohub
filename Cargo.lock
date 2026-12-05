@@ -778,7 +778,7 @@ dependencies = [
 
 [[package]]
 name = "brambleland"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "image",
  "serde",
@@ -5769,7 +5769,7 @@ dependencies = [
 
 [[package]]
 name = "retro-app"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "crossbeam-channel",
@@ -5790,7 +5790,7 @@ dependencies = [
 
 [[package]]
 name = "retro-audio"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "audioadapter-buffers",
@@ -5801,7 +5801,7 @@ dependencies = [
 
 [[package]]
 name = "retro-common"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "crc32fast",
@@ -5818,7 +5818,7 @@ dependencies = [
 
 [[package]]
 name = "retro-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "brambleland",
@@ -5838,7 +5838,7 @@ dependencies = [
 
 [[package]]
 name = "retro-input"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "crossbeam-channel",
@@ -5851,7 +5851,7 @@ dependencies = [
 
 [[package]]
 name = "retro-video"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "image",

@@ -16,6 +16,7 @@ pub mod config;
 pub mod detect;
 pub mod hash;
 pub mod library;
+pub mod mods;
 pub mod paths;
 pub mod romdb;
 pub mod starter;

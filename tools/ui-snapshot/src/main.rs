@@ -13,7 +13,7 @@
 #[path = "../../../crates/retro-app/src/widgets.rs"] mod widgets;
 
 use app::*;
-use gpui::{px, size, AppContext, Entity, HeadlessAppContext};
+use gpui::{px, size, AppContext, Entity, HeadlessAppContext, Window};
 use retro_common::{AppPaths, Config};
 use std::sync::Arc;
 
@@ -72,19 +72,94 @@ fn main() -> anyhow::Result<()> {
             t.screen = Screen::Settings; t.settings_tab = SettingsTab::General;
         })),
     ];
-    for (name, f) in scenes {
-        cx.update_window(win.into(), |view, window, cx| {
-            let e: Entity<RetroHub> = view.downcast().unwrap();
-            e.update(cx, |t, _| f(t));
-            window.draw(cx);
-            window.draw(cx);
-        })?;
-        cx.run_until_parked();
-        cx.update_window(win.into(), |_, window, cx| { window.draw(cx); })?;
+    let shot = |cx: &mut HeadlessAppContext, name: &str| -> anyhow::Result<()> {
+        cx.update_window(win.into(), |_, window, cx| { window.draw(cx).clear(cx); window.draw(cx).clear(cx); })?;
         let img = cx.capture_screenshot(win.into())?;
         let p = out.join(format!("{name}.png"));
         img.save(&p)?;
         println!("{}", p.display());
+        Ok(())
+    };
+    let wait = |cx: &mut HeadlessAppContext, ms: u64| {
+        for _ in 0..ms / 50 {
+            cx.run_until_parked();
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+    };
+    let only_game = std::env::var_os("SNAP_ONLY_GAME").is_some();
+    let scenes = if only_game { Vec::new() } else { scenes };
+    for (name, f) in scenes {
+        cx.update_window(win.into(), |view, window, cx| {
+            let e: Entity<RetroHub> = view.downcast().unwrap();
+            e.update(cx, |t, _| f(t));
+            window.draw(cx).clear(cx);
+            window.draw(cx).clear(cx);
+        })?;
+        cx.run_until_parked();
+        cx.update_window(win.into(), |_, window, cx| { window.draw(cx).clear(cx); })?;
+        let img = cx.capture_screenshot(win.into())?;
+        let p = out.join(format!("{name}.png"));
+        img.save(&p)?;
+        println!("{}", p.display());
+    }
+
+    // A running game (Super Mario Bros. if the test library has it) and its Mods page.
+    let update = |cx: &mut HeadlessAppContext, f: &dyn Fn(&mut RetroHub, &mut Window, &mut gpui::Context<RetroHub>)| {
+        cx.update_window(win.into(), |view, window, cx| {
+            let e: Entity<RetroHub> = view.downcast().unwrap();
+            e.update(cx, |t, cx| f(t, window, cx));
+        })
+    };
+    update(&mut cx, &|t, window, cx| {
+        t.dialog = None;
+        t.screen = Screen::Library;
+        t.config.appearance = Default::default();
+        t.apply_config();
+        let id = t.library.games.iter().find(|g| g.title == "Super Mario Bros.").map(|g| g.id.clone());
+        match id {
+            Some(id) => t.launch(&id, None, true, window, cx),
+            None => eprintln!("no Super Mario Bros. in the test library: skipping the game scenes"),
+        }
+    })?;
+    if update(&mut cx, &|_, _, _| {}).is_ok() {
+        wait(&mut cx, 3000);
+        update(&mut cx, &|t, _, _| t.input.set_key("enter", true))?;
+        wait(&mut cx, 300);
+        update(&mut cx, &|t, _, _| t.input.set_key("enter", false))?;
+        wait(&mut cx, 3500);
+        update(&mut cx, &|t, _, cx| { t.toasts.clear(); t.open_menu(cx); })?;
+        wait(&mut cx, 300);
+        shot(&mut cx, "10-pause-menu")?;
+        update(&mut cx, &|t, _, cx| {
+            t.open_mods(cx);
+            let rows: Vec<(String, retro_common::mods::ModKind)> =
+                t.game.as_ref().map(|g| g.mod_rows().iter().map(|m| (m.id.clone(), m.kind)).collect()).unwrap_or_default();
+            for (i, (id, _)) in rows.iter().enumerate() {
+                match id.as_str() {
+                    "lives" | "time" | "fly" => t.activate_mod(Some(i), None),
+                    "power" => t.activate_mod(Some(i), Some(2)),
+                    _ => {}
+                }
+            }
+            if let Some(g) = &mut t.game {
+                g.index = 4;
+                g.mod_pending.insert("warp".into(), 12);
+            }
+            t.toasts.clear();
+        })?;
+        wait(&mut cx, 500);
+        shot(&mut cx, "11-mods")?;
+        // Keyboard navigation down to the last row (Warp) scrolls the list.
+        update(&mut cx, &|t, window, cx| {
+            if let Some(g) = &mut t.game {
+                g.index = g.mod_rows().len() - 2;
+            }
+            t.menu_nav(Nav::Down, window, cx);
+        })?;
+        wait(&mut cx, 300);
+        shot(&mut cx, "12-mods-warp")?;
+        update(&mut cx, &|t, window, cx| t.stop_game(window, cx))?;
+        wait(&mut cx, 500);
     }
     Ok(())
 }

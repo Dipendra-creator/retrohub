@@ -1003,6 +1003,7 @@ impl RetroHub {
             (alt_fullscreen_name, alt_fullscreen_keys.to_string()),
             ("Pause menu", hk.pause_menu.clone()),
             ("Pause menu (alternative)", hk.menu_alt.clone()),
+            ("Mods menu", hk.mods_menu.clone()),
             ("Save state", hk.save_state.clone()),
             ("Load state", hk.load_state.clone()),
             ("Pick save slot", format!("{}-1 … {}-9, {}-0 = 10", hk.slot_modifier, hk.slot_modifier, hk.slot_modifier)),

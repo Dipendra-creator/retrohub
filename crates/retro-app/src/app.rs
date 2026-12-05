@@ -8,6 +8,7 @@ use gpui_kit::*;
 use retro_common::bios::{self, MissingBios};
 use retro_common::config::{RetroButton, ShaderMode};
 use retro_common::library::{GameEntry, Library};
+use retro_common::mods::{self, ModDef, ModPack, ModState};
 use retro_common::romdb::RomDb;
 use retro_common::system::{BiosDef, SystemId};
 use retro_common::{AppPaths, Config};
@@ -155,6 +156,7 @@ pub enum CaptureTarget {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PausePage {
     Main,
+    Mods,
     Save,
     Load,
     Options,
@@ -163,6 +165,7 @@ pub enum PausePage {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PauseItem {
     Resume,
+    Mods,
     SaveState,
     LoadState,
     Reset,
@@ -177,6 +180,7 @@ impl PauseItem {
     pub fn label(self) -> &'static str {
         match self {
             PauseItem::Resume => "Resume",
+            PauseItem::Mods => "Mods",
             PauseItem::SaveState => "Save state",
             PauseItem::LoadState => "Load state",
             PauseItem::Reset => "Reset",
@@ -208,6 +212,12 @@ pub struct RunningGame {
     pub entered_fullscreen: bool,
     /// Pad buttons currently held (for the Select+Start menu combo).
     pub pad_held: HashSet<String>,
+    /// The mod pack for this game, if there is one.
+    pub mods: Option<ModPack>,
+    /// Which mods are on.
+    pub mod_state: ModState,
+    /// Choice mods: the option highlighted in the menu (applied with Enter / Go).
+    pub mod_pending: HashMap<String, usize>,
 }
 
 impl RunningGame {
@@ -220,12 +230,38 @@ impl RunningGame {
             PauseItem::Screenshot,
             PauseItem::CoreOptions,
         ];
+        if self.mods.is_some() {
+            v.insert(1, PauseItem::Mods);
+        }
         if self.info.as_ref().is_some_and(|i| i.disc_count > 1) {
             v.push(PauseItem::NextDisc);
         }
         v.push(PauseItem::Settings);
         v.push(PauseItem::Quit);
         v
+    }
+
+    /// The pack's mods in menu order (grouped by category).
+    pub fn mod_rows(&self) -> Vec<&ModDef> {
+        let Some(pack) = &self.mods else { return Vec::new() };
+        let mut rows = Vec::new();
+        for cat in pack.categories() {
+            rows.extend(pack.mods.iter().filter(|m| m.category == cat));
+        }
+        rows
+    }
+
+    /// How many mods are active (toggles on, frozen choices picked).
+    pub fn mods_active(&self) -> usize {
+        let Some(pack) = &self.mods else { return 0 };
+        pack.mods
+            .iter()
+            .filter(|m| match m.kind {
+                mods::ModKind::Toggle => self.mod_state.on.contains(&m.id),
+                mods::ModKind::Choice => m.freeze && self.mod_state.picked.contains_key(&m.id),
+                mods::ModKind::Action => false,
+            })
+            .count()
     }
 
     pub fn visible_options(&self) -> Vec<&(OptionDef, String)> {
@@ -258,6 +294,10 @@ pub struct RetroHub {
     pub query: String,
     pub selected: Option<String>,
     pub grid_cols: usize,
+    /// Mod packs (built in and from the `mods` folder).
+    pub mod_packs: Vec<ModPack>,
+    /// Scroll position of the mod menu list.
+    pub mods_scroll: ScrollHandle,
     /// The library page (banner, strips and the card grid) as one scrolling list.
     pub page: ListState,
     /// What the page list was last built for; a change resets it.
@@ -340,6 +380,7 @@ impl RetroHub {
         let viewport = Rc::new(RefCell::new(ViewportState::default()));
         viewport.borrow_mut().scale = config.video.scale_mode;
 
+        let paths_mods = paths.mods.clone();
         let mut this = Self {
             paths,
             config,
@@ -355,6 +396,8 @@ impl RetroHub {
             query: String::new(),
             selected: None,
             grid_cols: 5,
+            mod_packs: mods::load_packs(&paths_mods),
+            mods_scroll: ScrollHandle::new(),
             page: ListState::new(0, ListAlignment::Top, px(800.)),
             page_key: 0,
             color_edit: None,
@@ -917,6 +960,11 @@ impl RetroHub {
                     window.toggle_fullscreen();
                 }
                 window.set_window_title(&format!("{} — RetroHub", game.title));
+                let pack = mods::pack_for(&self.mod_packs, game.system, &game.title, game.crc32).cloned();
+                if let Some(p) = &pack {
+                    log::info!("mod pack {} ({} mods) for {}", p.id, p.mods.len(), game.title);
+                    session.send(Command::Watch(p.watch_addrs()));
+                }
                 self.game = Some(RunningGame {
                     session,
                     game_id: Some(game.id.clone()),
@@ -935,6 +983,9 @@ impl RetroHub {
                     started: Instant::now(),
                     entered_fullscreen,
                     pad_held: HashSet::new(),
+                    mods: pack,
+                    mod_state: ModState::default(),
+                    mod_pending: HashMap::new(),
                 });
                 self.dialog = None;
                 self.screen = Screen::Library;

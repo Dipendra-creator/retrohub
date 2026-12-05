@@ -19,6 +19,9 @@ save states, controllers, shaders and core settings are all in one window.
   interface editable with hue / saturation / lightness sliders. Corners, text size, card size and
   style, rail labels, and which sections appear are all adjustable, and a whole look can be copied
   to the clipboard and pasted back or shared. See [Appearance](#appearance).
+- **Mods.** Games with a mod pack get a **Mods** menu (F2 in game): infinite lives, power-ups,
+  level warps and more, with live values from the game. RetroHub ships a pack for *Super Mario
+  Bros.*, and you can write packs for other games as TOML files. See [Mods](#mods).
 - **Opening games.** Drag files or folders onto the window, use **Open Game…** (⌘O on macOS, Ctrl+O on Windows), or add
   folders in Settings. The console is detected from the extension, the header and the folder
   name. `.zip` and `.7z` archives open directly.
@@ -200,6 +203,7 @@ is what RetroHub ships, unmodified, with the author's notice next to it
 | Action | Key |
 |---|---|
 | Pause menu | Esc, or F1 |
+| Mods menu (games with a mod pack) | F2 |
 | Save state / load state (current slot) | F5 / F7 |
 | Choose slot 1–9 / 10 | ⇧1 … ⇧9 / ⇧0 |
 | Reset | ⇧R |
@@ -220,8 +224,8 @@ Library shortcuts:
 - Arrow keys move through the grid, Return plays, and typing (or `/`, ⌘F / Ctrl+F) searches.
 - ⌘O / Ctrl+O opens a game, ⌘R / Ctrl+R rescans, ⌘, / Ctrl+, opens Settings.
 
-The pause menu offers Resume, Save state, Load state (with a slot grid), Reset, Screenshot,
-Core options, Settings and Quit to library. Navigate it with the arrow keys, Return and Backspace,
+The pause menu offers Resume, Mods (for games with a mod pack), Save state, Load state (with a
+slot grid), Reset, Screenshot, Core options, Settings and Quit to library. Navigate it with the arrow keys, Return and Backspace,
 or with a controller.
 
 ## Controllers
@@ -281,6 +285,22 @@ Everything in **Settings → Appearance** applies immediately and is saved in `c
 - **Share and reset.** *Copy* puts the whole look on the clipboard as text; *Paste* applies a look
   copied that way; *Reset* returns to Midnight with the default layout.
 
+## Mods
+
+Press **F2** in a game that has a mod pack, or choose **Mods** in the pause menu. Each mod is a
+switch (on until you turn it off), a one-off button, or a choice of options. The live values at
+the top (world, lives, coins, time, power-up for Mario) are read from the game's memory.
+
+The built-in *Super Mario Bros.* pack (NES; tested with FCEUmm) has: infinite lives, star power
+forever, no damage, fly (hold A), power-up (Small / Super / Fire), infinite time, clear enemies,
+next coin gives a 1-up, and warp to any level from 1-1 to 8-4. It works with your own dump of the
+game; RetroHub doesn't include the game.
+
+Mods write bytes into the console's RAM, as cheat devices do; ROM files are never changed. They
+last until you switch them off or quit the game. To add mods for another game, put a `.toml`
+mod pack in the `mods` folder of RetroHub's data folder. [docs/mods.md](docs/mods.md) describes
+the format and how to find and test addresses.
+
 ## Troubleshooting
 
 - **"No core installed for …"** Run the download script for your platform, then **Settings →
@@ -308,7 +328,7 @@ The workspace has six crates:
 
 | Crate | Role |
 |---|---|
-| `retro-common` | Console and core tables, BIOS checks, ROM detection, archives, config, library, paths |
+| `retro-common` | Console and core tables, BIOS checks, ROM detection, archives, config, library, paths, mod packs |
 | `retro-core` | Loads cores (`libloading`), implements the libretro API, runs the emulator thread, OpenGL contexts (CGL on macOS, WGL on Windows), crash guard (signals on macOS, structured exceptions on Windows) |
 | `retro-input` | Keyboard state and gamepads (`gilrs`), mapping to RetroPad ports |
 | `retro-audio` | `cpal` output, lock-free ring buffer, `rubato` resampler with dynamic rate control |
@@ -332,6 +352,9 @@ cargo fmt --all
 cargo run -p retro-core --bin retro-headless -- \
   --core ~/Library/Application\ Support/RetroHub/cores/mgba_libretro.dylib \
   --rom game.gba --frames 600 --shots 300,600 --out /tmp/shot
+
+# The same, with mods from a pack and RAM values printed at each screenshot:
+#   --freeze-from 450 --mod lives --mod power=Fire --watch 0x75a,0x756
 ```
 
 `.github/workflows/build.yml` runs formatting, clippy and the tests on macOS and Windows for

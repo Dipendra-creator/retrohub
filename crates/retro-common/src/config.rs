@@ -342,6 +342,8 @@ pub struct HotkeyConfig {
     pub screenshot: String,
     pub toggle_fps: String,
     pub mute: String,
+    /// Opens the mod menu of the running game.
+    pub mods_menu: String,
 }
 
 impl Default for HotkeyConfig {
@@ -358,6 +360,7 @@ impl Default for HotkeyConfig {
             screenshot: "shift-s".into(),
             toggle_fps: "f3".into(),
             mute: "f9".into(),
+            mods_menu: "f2".into(),
         }
     }
 }

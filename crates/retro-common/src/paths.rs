@@ -19,6 +19,8 @@ pub struct AppPaths {
     pub db: PathBuf,
     pub roms: PathBuf,
     pub core_assets: PathBuf,
+    /// User mod packs (`*.toml`).
+    pub mods: PathBuf,
     pub config_file: PathBuf,
     pub library_file: PathBuf,
 }
@@ -45,6 +47,7 @@ impl AppPaths {
             db: root.join("db"),
             roms: root.join("roms"),
             core_assets: root.join("assets"),
+            mods: root.join("mods"),
             config_file: root.join("config.toml"),
             library_file: root.join("library.toml"),
             root,
@@ -64,6 +67,7 @@ impl AppPaths {
             &self.db,
             &self.roms,
             &self.core_assets,
+            &self.mods,
         ] {
             if let Err(e) = std::fs::create_dir_all(dir) {
                 log::warn!("could not create {}: {e}", dir.display());

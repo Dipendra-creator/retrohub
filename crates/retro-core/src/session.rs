@@ -20,6 +20,7 @@ use crate::options::{OptionDef, Options};
 use anyhow::{anyhow, bail, Context, Result};
 use crossbeam_channel::{Receiver, Sender, TrySendError};
 use retro_audio::{AudioShared, AudioSink};
+use retro_common::mods::{Freeze, RamWrite};
 use retro_input::InputManager;
 use retro_video::{apply_filter, FilterMode, FilterParams, VideoFrame};
 use std::collections::{HashMap, HashSet};
@@ -85,6 +86,12 @@ pub enum Command {
     SetMuted(bool),
     SetOption(String, String),
     NextDisc,
+    /// Mods: bytes written into system RAM before every frame (replaces the previous set).
+    SetFreezes(Vec<Freeze>),
+    /// Mods: bytes written into system RAM once, now.
+    Poke(Vec<RamWrite>),
+    /// System RAM addresses to copy into [`SessionStats::ram_watch`] after every frame.
+    Watch(Vec<u32>),
     Stop,
 }
 
@@ -131,6 +138,10 @@ pub struct SessionStats {
     pub target_w: AtomicU32,
     pub target_h: AtomicU32,
     pub audio_ms_bits: AtomicU32,
+    /// Size of the core's system RAM (0: the core doesn't expose it, so mods can't work).
+    pub ram_size: AtomicU32,
+    /// Values at the addresses of the last [`Command::Watch`].
+    pub ram_watch: parking_lot::Mutex<Vec<u8>>,
 }
 
 impl SessionStats {
@@ -280,6 +291,8 @@ struct Runner {
     hw: bool,
     crashed: Option<CoreCrash>,
     paused_target: (u32, u32),
+    freezes: Vec<Freeze>,
+    watch_addrs: Vec<u32>,
     // Keeps the extracted ROM alive while the core may reference it.
     _rom: Option<Vec<u8>>,
     _paths: (CString, Option<CString>),
@@ -490,6 +503,8 @@ fn run_session(
         hw: hw.is_some(),
         crashed: None,
         paused_target: (0, 0),
+        freezes: Vec::new(),
+        watch_addrs: Vec::new(),
         _rom: rom_bytes,
         _paths: (path_c, meta_c),
         cfg,
@@ -656,6 +671,7 @@ impl Runner {
     }
 
     fn main_loop(&mut self, commands: &Receiver<Command>) -> Result<()> {
+        self.stats.ram_size.store(self.system_ram().map_or(0, |m| m.len() as u32), Ordering::Relaxed);
         let mut next = Instant::now();
         let mut fps_window = Instant::now();
         let mut fps_frames = 0u32;
@@ -699,7 +715,9 @@ impl Runner {
                 continue;
             }
 
+            self.apply_freezes();
             self.run_frame()?;
+            self.update_watch();
             fps_frames += 1;
 
             if with_state(|s| std::mem::take(&mut s.shutdown)).unwrap_or(false) {
@@ -814,8 +832,71 @@ impl Runner {
                 }
             }
             Command::NextDisc => self.next_disc(),
+            Command::SetFreezes(f) => {
+                // Write them now too, so a paused game (and its watches) shows the change.
+                self.freezes = f;
+                self.apply_freezes();
+                self.update_watch();
+            }
+            Command::Poke(writes) => {
+                if let Some(mem) = self.system_ram() {
+                    for w in writes {
+                        if let Some(b) = mem.get_mut(w.addr as usize) {
+                            *b = w.value;
+                        }
+                    }
+                }
+                self.update_watch();
+            }
+            Command::Watch(addrs) => {
+                self.watch_addrs = addrs;
+                self.update_watch();
+            }
         }
         true
+    }
+
+    // ------------------------------------------------------------ mods
+
+    /// The core's work RAM (`RETRO_MEMORY_SYSTEM_RAM`), if it exposes it.
+    fn system_ram(&self) -> Option<&'static mut [u8]> {
+        // SAFETY: the core owns this memory for the lifetime of the loaded
+        // game, and only this thread touches it (between `retro_run` calls).
+        unsafe {
+            let size = (self.core.api.retro_get_memory_size)(RETRO_MEMORY_SYSTEM_RAM);
+            let data = (self.core.api.retro_get_memory_data)(RETRO_MEMORY_SYSTEM_RAM);
+            if size == 0 || data.is_null() || size > 256 * 1024 * 1024 {
+                None
+            } else {
+                Some(std::slice::from_raw_parts_mut(data as *mut u8, size))
+            }
+        }
+    }
+
+    fn apply_freezes(&mut self) {
+        if self.freezes.is_empty() {
+            return;
+        }
+        let Some(mem) = self.system_ram() else { return };
+        // Controller 1 as polled for the last frame.
+        let buttons = with_state(|s| s.ports[0].buttons).unwrap_or(0);
+        for f in &self.freezes {
+            if f.held.is_some_and(|b| (buttons >> b as u16) & 1 == 0) {
+                continue;
+            }
+            if let Some(b) = mem.get_mut(f.addr as usize) {
+                *b = f.value;
+            }
+        }
+    }
+
+    fn update_watch(&mut self) {
+        if self.watch_addrs.is_empty() {
+            return;
+        }
+        let Some(mem) = self.system_ram() else { return };
+        let values = self.watch_addrs.iter().map(|a| mem.get(*a as usize).copied().unwrap_or(0)).collect();
+        *self.stats.ram_watch.lock() = values;
     }
 
     fn run_frame(&mut self) -> Result<(), CoreCrash> {

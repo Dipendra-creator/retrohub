@@ -1,0 +1,254 @@
+# RetroHub mod pack: Super Mario Bros. (NES)
+#
+# Every mod writes bytes into the NES's 2 KB of work RAM ($0000-$07FF). The
+# addresses come from the community RAM map of the game; each mod here was
+# tested in RetroHub with FCEUmm.
+#
+# Write your own packs in the same format and put them in the "mods" folder of
+# RetroHub's data folder. See docs/mods.md.
+
+id = "smb1"
+name = "Super Mario Bros."
+system = "nes"
+# No-Intro "Super Mario Bros. (World)" / "(Japan, USA)", without the iNES header.
+crc32 = ["3337ec46"]
+titles = ["Super Mario Bros"]
+author = "RetroHub"
+notes = "Mods change the game while it runs. Save a state first if you want to go back."
+
+[[watch]]
+label = "World"
+addrs = [0x075F, 0x075C]
+add = 1
+join = "-"
+
+[[watch]]
+label = "Lives"
+addrs = [0x075A]
+add = 1
+
+[[watch]]
+label = "Coins"
+addrs = [0x075E]
+
+[[watch]]
+label = "Time"
+addrs = [0x07F8, 0x07F9, 0x07FA]
+
+[[watch]]
+label = "Power"
+addrs = [0x0756]
+labels = ["Small", "Super", "Fire"]
+
+# ---------------------------------------------------------------- Player
+
+[[mods]]
+id = "lives"
+name = "Infinite lives"
+description = "Lives stay at 9."
+category = "Player"
+type = "toggle"
+set = [{ addr = 0x075A, value = 8 }]
+
+[[mods]]
+id = "star"
+name = "Star power forever"
+description = "Rainbow Mario: running into enemies defeats them. Falling into a pit still costs a life."
+category = "Player"
+type = "toggle"
+set = [{ addr = 0x079F, value = 0x20 }]
+
+[[mods]]
+id = "no-damage"
+name = "No damage"
+description = "Enemies pass through Mario, who flickers as if he had just been hit. Pits still count."
+category = "Player"
+type = "toggle"
+set = [{ addr = 0x079E, value = 0x30 }]
+
+[[mods]]
+id = "fly"
+name = "Fly (hold A)"
+description = "Hold the jump button to keep rising; let go to fall."
+category = "Player"
+type = "toggle"
+hold = "a"
+set = [{ addr = 0x009F, value = 0xFC }]
+
+[[mods]]
+id = "power"
+name = "Power-up"
+description = "Turn Mario small, Super or Fire right away."
+category = "Player"
+type = "choice"
+[[mods.options]]
+label = "Small"
+set = [{ addr = 0x0756, value = 0 }, { addr = 0x0754, value = 1 }]
+[[mods.options]]
+label = "Super"
+set = [{ addr = 0x0756, value = 1 }, { addr = 0x0754, value = 0 }]
+[[mods.options]]
+label = "Fire"
+set = [{ addr = 0x0756, value = 2 }, { addr = 0x0754, value = 0 }]
+
+# ---------------------------------------------------------------- Game
+
+[[mods]]
+id = "time"
+name = "Infinite time"
+description = "The timer stays at 999."
+category = "Game"
+type = "toggle"
+set = [{ addr = 0x07F8, value = 9 }, { addr = 0x07F9, value = 9 }, { addr = 0x07FA, value = 9 }]
+
+[[mods]]
+id = "clear-enemies"
+name = "Clear enemies"
+description = "Removes the enemies that are loaded right now. More appear as you go."
+category = "Game"
+type = "action"
+set = [{ addr = 0x000F, value = 0 }, { addr = 0x0010, value = 0 }, { addr = 0x0011, value = 0 }, { addr = 0x0012, value = 0 }, { addr = 0x0013, value = 0 }]
+
+[[mods]]
+id = "coin-1up"
+name = "Next coin gives a 1-up"
+description = "Sets the coin count to 99. The counter on screen catches up when you take the next coin."
+category = "Game"
+type = "action"
+set = [{ addr = 0x075E, value = 99 }, { addr = 0x07ED, value = 9 }, { addr = 0x07EE, value = 9 }]
+
+# ---------------------------------------------------------------- Warp
+
+[[mods]]
+id = "warp"
+name = "Warp to level"
+description = "Restarts at the start of the chosen level. It costs a life like dying does (turn on Infinite lives to keep them); on your last life it ends the game."
+category = "Warp"
+type = "choice"
+[[mods.options]]
+label = "1-1"
+set = [{ addr = 0x075F, value = 0 }, { addr = 0x075C, value = 0 }, { addr = 0x0760, value = 0 }, { addr = 0x075B, value = 0 }, { addr = 0x000E, value = 6 }]
+
+[[mods.options]]
+label = "1-2"
+set = [{ addr = 0x075F, value = 0 }, { addr = 0x075C, value = 1 }, { addr = 0x0760, value = 2 }, { addr = 0x075B, value = 0 }, { addr = 0x000E, value = 6 }]
+
+[[mods.options]]
+label = "1-3"
+set = [{ addr = 0x075F, value = 0 }, { addr = 0x075C, value = 2 }, { addr = 0x0760, value = 3 }, { addr = 0x075B, value = 0 }, { addr = 0x000E, value = 6 }]
+
+[[mods.options]]
+label = "1-4"
+set = [{ addr = 0x075F, value = 0 }, { addr = 0x075C, value = 3 }, { addr = 0x0760, value = 4 }, { addr = 0x075B, value = 0 }, { addr = 0x000E, value = 6 }]
+
+[[mods.options]]
+label = "2-1"
+set = [{ addr = 0x075F, value = 1 }, { addr = 0x075C, value = 0 }, { addr = 0x0760, value = 0 }, { addr = 0x075B, value = 0 }, { addr = 0x000E, value = 6 }]
+
+[[mods.options]]
+label = "2-2"
+set = [{ addr = 0x075F, value = 1 }, { addr = 0x075C, value = 1 }, { addr = 0x0760, value = 2 }, { addr = 0x075B, value = 0 }, { addr = 0x000E, value = 6 }]
+
+[[mods.options]]
+label = "2-3"
+set = [{ addr = 0x075F, value = 1 }, { addr = 0x075C, value = 2 }, { addr = 0x0760, value = 3 }, { addr = 0x075B, value = 0 }, { addr = 0x000E, value = 6 }]
+
+[[mods.options]]
+label = "2-4"
+set = [{ addr = 0x075F, value = 1 }, { addr = 0x075C, value = 3 }, { addr = 0x0760, value = 4 }, { addr = 0x075B, value = 0 }, { addr = 0x000E, value = 6 }]
+
+[[mods.options]]
+label = "3-1"
+set = [{ addr = 0x075F, value = 2 }, { addr = 0x075C, value = 0 }, { addr = 0x0760, value = 0 }, { addr = 0x075B, value = 0 }, { addr = 0x000E, value = 6 }]
+
+[[mods.options]]
+label = "3-2"
+set = [{ addr = 0x075F, value = 2 }, { addr = 0x075C, value = 1 }, { addr = 0x0760, value = 1 }, { addr = 0x075B, value = 0 }, { addr = 0x000E, value = 6 }]
+
+[[mods.options]]
+label = "3-3"
+set = [{ addr = 0x075F, value = 2 }, { addr = 0x075C, value = 2 }, { addr = 0x0760, value = 2 }, { addr = 0x075B, value = 0 }, { addr = 0x000E, value = 6 }]
+
+[[mods.options]]
+label = "3-4"
+set = [{ addr = 0x075F, value = 2 }, { addr = 0x075C, value = 3 }, { addr = 0x0760, value = 3 }, { addr = 0x075B, value = 0 }, { addr = 0x000E, value = 6 }]
+
+[[mods.options]]
+label = "4-1"
+set = [{ addr = 0x075F, value = 3 }, { addr = 0x075C, value = 0 }, { addr = 0x0760, value = 0 }, { addr = 0x075B, value = 0 }, { addr = 0x000E, value = 6 }]
+
+[[mods.options]]
+label = "4-2"
+set = [{ addr = 0x075F, value = 3 }, { addr = 0x075C, value = 1 }, { addr = 0x0760, value = 2 }, { addr = 0x075B, value = 0 }, { addr = 0x000E, value = 6 }]
+
+[[mods.options]]
+label = "4-3"
+set = [{ addr = 0x075F, value = 3 }, { addr = 0x075C, value = 2 }, { addr = 0x0760, value = 3 }, { addr = 0x075B, value = 0 }, { addr = 0x000E, value = 6 }]
+
+[[mods.options]]
+label = "4-4"
+set = [{ addr = 0x075F, value = 3 }, { addr = 0x075C, value = 3 }, { addr = 0x0760, value = 4 }, { addr = 0x075B, value = 0 }, { addr = 0x000E, value = 6 }]
+
+[[mods.options]]
+label = "5-1"
+set = [{ addr = 0x075F, value = 4 }, { addr = 0x075C, value = 0 }, { addr = 0x0760, value = 0 }, { addr = 0x075B, value = 0 }, { addr = 0x000E, value = 6 }]
+
+[[mods.options]]
+label = "5-2"
+set = [{ addr = 0x075F, value = 4 }, { addr = 0x075C, value = 1 }, { addr = 0x0760, value = 1 }, { addr = 0x075B, value = 0 }, { addr = 0x000E, value = 6 }]
+
+[[mods.options]]
+label = "5-3"
+set = [{ addr = 0x075F, value = 4 }, { addr = 0x075C, value = 2 }, { addr = 0x0760, value = 2 }, { addr = 0x075B, value = 0 }, { addr = 0x000E, value = 6 }]
+
+[[mods.options]]
+label = "5-4"
+set = [{ addr = 0x075F, value = 4 }, { addr = 0x075C, value = 3 }, { addr = 0x0760, value = 3 }, { addr = 0x075B, value = 0 }, { addr = 0x000E, value = 6 }]
+
+[[mods.options]]
+label = "6-1"
+set = [{ addr = 0x075F, value = 5 }, { addr = 0x075C, value = 0 }, { addr = 0x0760, value = 0 }, { addr = 0x075B, value = 0 }, { addr = 0x000E, value = 6 }]
+
+[[mods.options]]
+label = "6-2"
+set = [{ addr = 0x075F, value = 5 }, { addr = 0x075C, value = 1 }, { addr = 0x0760, value = 1 }, { addr = 0x075B, value = 0 }, { addr = 0x000E, value = 6 }]
+
+[[mods.options]]
+label = "6-3"
+set = [{ addr = 0x075F, value = 5 }, { addr = 0x075C, value = 2 }, { addr = 0x0760, value = 2 }, { addr = 0x075B, value = 0 }, { addr = 0x000E, value = 6 }]
+
+[[mods.options]]
+label = "6-4"
+set = [{ addr = 0x075F, value = 5 }, { addr = 0x075C, value = 3 }, { addr = 0x0760, value = 3 }, { addr = 0x075B, value = 0 }, { addr = 0x000E, value = 6 }]
+
+[[mods.options]]
+label = "7-1"
+set = [{ addr = 0x075F, value = 6 }, { addr = 0x075C, value = 0 }, { addr = 0x0760, value = 0 }, { addr = 0x075B, value = 0 }, { addr = 0x000E, value = 6 }]
+
+[[mods.options]]
+label = "7-2"
+set = [{ addr = 0x075F, value = 6 }, { addr = 0x075C, value = 1 }, { addr = 0x0760, value = 2 }, { addr = 0x075B, value = 0 }, { addr = 0x000E, value = 6 }]
+
+[[mods.options]]
+label = "7-3"
+set = [{ addr = 0x075F, value = 6 }, { addr = 0x075C, value = 2 }, { addr = 0x0760, value = 3 }, { addr = 0x075B, value = 0 }, { addr = 0x000E, value = 6 }]
+
+[[mods.options]]
+label = "7-4"
+set = [{ addr = 0x075F, value = 6 }, { addr = 0x075C, value = 3 }, { addr = 0x0760, value = 4 }, { addr = 0x075B, value = 0 }, { addr = 0x000E, value = 6 }]
+
+[[mods.options]]
+label = "8-1"
+set = [{ addr = 0x075F, value = 7 }, { addr = 0x075C, value = 0 }, { addr = 0x0760, value = 0 }, { addr = 0x075B, value = 0 }, { addr = 0x000E, value = 6 }]
+
+[[mods.options]]
+label = "8-2"
+set = [{ addr = 0x075F, value = 7 }, { addr = 0x075C, value = 1 }, { addr = 0x0760, value = 1 }, { addr = 0x075B, value = 0 }, { addr = 0x000E, value = 6 }]
+
+[[mods.options]]
+label = "8-3"
+set = [{ addr = 0x075F, value = 7 }, { addr = 0x075C, value = 2 }, { addr = 0x0760, value = 2 }, { addr = 0x075B, value = 0 }, { addr = 0x000E, value = 6 }]
+
+[[mods.options]]
+label = "8-4"
+set = [{ addr = 0x075F, value = 7 }, { addr = 0x075C, value = 3 }, { addr = 0x0760, value = 3 }, { addr = 0x075B, value = 0 }, { addr = 0x000E, value = 6 }]

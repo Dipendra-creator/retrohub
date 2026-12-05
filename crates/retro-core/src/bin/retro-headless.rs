@@ -7,9 +7,17 @@
 //!     --press start@150-160 --press a@200-260 --state-test 400
 //! ```
 //! Buttons: up down left right a b x y l r l2 r2 start select.
+//!
+//! Mods / RAM (addresses in system RAM, decimal or 0x hex):
+//! `--freeze 0x75a=8` (every frame), `--freeze 0x9f=0xfc@a` (while A is held),
+//! `--poke 300:0x756=2,0x754=0` (once, at frame 300), `--watch 0x75a,0x75e`
+//! (printed at every screenshot), `--freeze-from 400` (start freezing at frame 400).
+//! `--mod lives --mod power=Fire` uses the built-in mod pack for the ROM: toggles
+//! freeze from `--freeze-from`, actions and choices are poked at that frame.
 
 use anyhow::{bail, Context, Result};
-use retro_common::config::InputConfig;
+use retro_common::config::{InputConfig, RetroButton};
+use retro_common::mods::{self, Freeze, ModKind, ModState, RamWrite};
 use retro_core::{Command, Event, GameSource, Session, SessionConfig};
 use retro_input::InputManager;
 use retro_video::{FilterMode, VideoFrame};
@@ -17,6 +25,19 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
+
+fn num(s: &str) -> Result<u32> {
+    let s = s.trim();
+    Ok(match s.strip_prefix("0x") {
+        Some(h) => u32::from_str_radix(h, 16)?,
+        None => s.parse()?,
+    })
+}
+
+fn write(s: &str) -> Result<RamWrite> {
+    let (a, v) = s.split_once('=').context("expected addr=value")?;
+    Ok(RamWrite { addr: num(a)?, value: u8::try_from(num(v)?)? })
+}
 
 struct Press {
     button: String,
@@ -39,6 +60,11 @@ fn main() -> Result<()> {
     let mut fast = false;
     let mut bios: Option<PathBuf> = None;
     let mut options: HashMap<String, String> = HashMap::new();
+    let mut freezes: Vec<Freeze> = Vec::new();
+    let mut pokes: Vec<(u64, Vec<RamWrite>)> = Vec::new();
+    let mut watch: Vec<u32> = Vec::new();
+    let mut freeze_from: u64 = 0;
+    let mut mod_args: Vec<String> = Vec::new();
     while let Some(a) = args.next() {
         let mut val = || args.next().context(format!("{a} needs a value"));
         match a.as_str() {
@@ -57,6 +83,23 @@ fn main() -> Result<()> {
                 let (k, x) = v.split_once('=').context("--option key=value")?;
                 options.insert(k.into(), x.into());
             }
+            "--freeze" => {
+                let v = val()?;
+                let (w, held) = match v.split_once('@') {
+                    Some((w, b)) => (w.to_string(), Some(button(b)?)),
+                    None => (v.clone(), None),
+                };
+                let w = write(&w)?;
+                freezes.push(Freeze { addr: w.addr, value: w.value, held });
+            }
+            "--poke" => {
+                let v = val()?;
+                let (f, ws) = v.split_once(':').context("--poke frame:addr=value[,addr=value]")?;
+                pokes.push((f.parse()?, ws.split(',').map(write).collect::<Result<_>>()?));
+            }
+            "--mod" => mod_args.push(val()?),
+            "--freeze-from" => freeze_from = val()?.parse()?,
+            "--watch" => watch = val()?.split(',').map(num).collect::<Result<_>>()?,
             "--press" => {
                 let v = val()?;
                 let (b, range) = v.split_once('@').context("--press button@from-to")?;
@@ -67,6 +110,39 @@ fn main() -> Result<()> {
         }
     }
     let core = core.context("--core is required")?;
+    if !mod_args.is_empty() {
+        let packs = mods::load_packs(std::path::Path::new("/nonexistent"));
+        let sys: retro_common::system::SystemId = serde_plain_system(&system).context("--mod needs --system")?;
+        let title =
+            rom.as_ref().and_then(|r| r.file_stem()).map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let pack = mods::pack_for(&packs, sys, &title, None).with_context(|| format!("no mod pack for {title}"))?;
+        let mut state = ModState::default();
+        let mut once = Vec::new();
+        for a in &mod_args {
+            let (id, opt) = a.split_once('=').map_or((a.as_str(), None), |(i, o)| (i, Some(o)));
+            let m = pack.mods.iter().find(|m| m.id == id).with_context(|| format!("no mod {id} in {}", pack.id))?;
+            match (m.kind, opt) {
+                (ModKind::Toggle, _) => {
+                    state.on.insert(m.id.clone());
+                }
+                (ModKind::Action, _) => once.extend(m.set.iter().copied()),
+                (ModKind::Choice, Some(o)) => {
+                    let i = m.options.iter().position(|x| x.label == o).with_context(|| format!("no option {o}"))?;
+                    state.picked.insert(m.id.clone(), i);
+                    once.extend(m.options[i].set.iter().copied());
+                }
+                (ModKind::Choice, None) => bail!("--mod {id}=<option>"),
+            }
+        }
+        println!("mod pack {}: {:?}", pack.id, mod_args);
+        freezes.extend(state.freezes(pack));
+        if !once.is_empty() {
+            pokes.push((freeze_from, once));
+        }
+        if watch.is_empty() {
+            watch = pack.watch_addrs();
+        }
+    }
     if shots.is_empty() {
         shots.push(frames);
     }
@@ -109,6 +185,12 @@ fn main() -> Result<()> {
     let mut state_loaded = false;
     let mut stopped_err: Option<String> = None;
     let mut held: Vec<String> = Vec::new();
+    let mut freezes_sent = freezes.is_empty();
+    if !watch.is_empty() {
+        session.send(Command::Watch(watch.clone()));
+    }
+    pokes.sort_by_key(|p| p.0);
+    let mut next_poke = 0usize;
     loop {
         while let Ok(f) = session.frames.try_recv() {
             last = f;
@@ -131,6 +213,16 @@ fn main() -> Result<()> {
         }
         held = want;
 
+        if !freezes_sent && n >= freeze_from {
+            session.send(Command::SetFreezes(freezes.clone()));
+            freezes_sent = true;
+        }
+        while next_poke < pokes.len() && n >= pokes[next_poke].0 {
+            session.send(Command::Poke(pokes[next_poke].1.clone()));
+            println!("poke at frame {n}: {:?}", pokes[next_poke].1);
+            next_poke += 1;
+        }
+
         if let Some(at) = state_test {
             if n >= at && !state_saved {
                 session.send(Command::SaveState(1));
@@ -146,6 +238,15 @@ fn main() -> Result<()> {
             let p = PathBuf::from(format!("{}-{:05}.png", out.display(), shots[next_shot]));
             last.save_png(&p)?;
             println!("screenshot frame {} -> {} ({}x{})", shots[next_shot], p.display(), last.width, last.height);
+            if !watch.is_empty() {
+                let v = session.stats.ram_watch.lock().clone();
+                let pairs: Vec<String> = watch.iter().zip(v).map(|(a, v)| format!("{a:#05x}={v}")).collect();
+                println!(
+                    "  ram: {} (system RAM {} bytes)",
+                    pairs.join(" "),
+                    session.stats.ram_size.load(Ordering::Relaxed)
+                );
+            }
             next_shot += 1;
         }
 
@@ -198,4 +299,15 @@ fn main() -> Result<()> {
         bail!("session ended with error: {e}");
     }
     Ok(())
+}
+
+fn button(name: &str) -> Result<RetroButton> {
+    RetroButton::ALL
+        .into_iter()
+        .find(|b| format!("{b:?}").eq_ignore_ascii_case(name))
+        .with_context(|| format!("unknown button {name}"))
+}
+
+fn serde_plain_system(s: &str) -> Option<retro_common::system::SystemId> {
+    retro_common::system::SystemId::from_slug(s)
 }

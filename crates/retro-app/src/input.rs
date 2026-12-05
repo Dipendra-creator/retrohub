@@ -3,6 +3,7 @@
 
 use crate::app::*;
 use gpui_kit::*;
+use retro_common::mods;
 use retro_core::Command;
 use retro_input::PadEvent;
 
@@ -194,6 +195,10 @@ impl RetroHub {
                     self.toast(format!("Save slot {slot}"), ToastKind::Info);
                     return;
                 }
+            }
+            if mods.matches(&hk.mods_menu, key) {
+                self.open_mods(cx);
+                return;
             }
             if mods.matches(&hk.pause_menu, key) || mods.matches(&hk.menu_alt, key) {
                 let open = self.game.as_ref().is_some_and(|g| g.menu_open);
@@ -412,6 +417,7 @@ impl RetroHub {
             let item = match g.page {
                 PausePage::Save => PauseItem::SaveState,
                 PausePage::Load => PauseItem::LoadState,
+                PausePage::Mods => PauseItem::Mods,
                 _ => PauseItem::CoreOptions,
             };
             g.index = g.menu_items().iter().position(|i| *i == item).unwrap_or(0);
@@ -455,6 +461,24 @@ impl RetroHub {
                     Nav::Back => {}
                 }
             }
+            PausePage::Mods => {
+                let count = g.mod_rows().len();
+                if count == 0 {
+                    return;
+                }
+                match nav {
+                    Nav::Up => g.index = (g.index + count - 1) % count,
+                    Nav::Down => g.index = (g.index + 1) % count,
+                    Nav::Left => self.step_mod_choice(None, -1),
+                    Nav::Right => self.step_mod_choice(None, 1),
+                    Nav::Confirm => {
+                        self.activate_mod(None, None);
+                        return cx.notify();
+                    }
+                    Nav::Back => {}
+                }
+                self.reveal_mod_row();
+            }
             PausePage::Options => {
                 let count = g.visible_options().len();
                 if count == 0 {
@@ -496,6 +520,11 @@ impl RetroHub {
         let Some(g) = &mut self.game else { return };
         match item {
             PauseItem::Resume => self.close_menu(cx),
+            PauseItem::Mods => {
+                g.page = PausePage::Mods;
+                g.index = 0;
+                self.mods_scroll.scroll_to_item(0);
+            }
             PauseItem::SaveState => {
                 g.page = PausePage::Save;
                 g.index = g.slot.saturating_sub(1) as usize;
@@ -523,6 +552,103 @@ impl RetroHub {
             PauseItem::Quit => self.stop_game(window, cx),
         }
         cx.notify();
+    }
+
+    // ------------------------------------------------------------------ mods
+
+    /// F2: the pause menu, straight on the Mods page.
+    pub fn open_mods(&mut self, cx: &mut Context<Self>) {
+        let Some(g) = &mut self.game else { return };
+        if g.mods.is_none() {
+            let folder = self.paths.mods.display().to_string();
+            self.toast(format!("No mods for this game yet. Mod packs go in {folder}"), ToastKind::Info);
+            cx.notify();
+            return;
+        }
+        if g.menu_open && g.page == PausePage::Mods {
+            self.close_menu(cx);
+            return;
+        }
+        if !g.menu_open {
+            self.open_menu(cx);
+        }
+        if let Some(g) = &mut self.game {
+            g.page = PausePage::Mods;
+            g.index = 0;
+        }
+        self.mods_scroll.scroll_to_item(0);
+        cx.notify();
+    }
+
+    /// Keep the highlighted mod row in view (rows sit after one heading per category).
+    fn reveal_mod_row(&mut self) {
+        let Some(g) = &self.game else { return };
+        let rows = g.mod_rows();
+        let Some(row) = rows.get(g.index) else { return };
+        let Some(pack) = &g.mods else { return };
+        let cat = pack.categories().iter().position(|c| *c == row.category).unwrap_or(0);
+        self.mods_scroll.scroll_to_item(g.index + cat + 1);
+    }
+
+    /// Choice mods: move the highlighted option.
+    pub fn step_mod_choice(&mut self, index: Option<usize>, dir: i32) {
+        let Some(g) = &mut self.game else { return };
+        let i = index.unwrap_or(g.index);
+        let Some(m) = g.mod_rows().get(i).map(|m| (*m).clone()) else { return };
+        if m.kind != mods::ModKind::Choice || m.options.is_empty() {
+            return;
+        }
+        let cur = g.mod_pending.get(&m.id).or(g.mod_state.picked.get(&m.id)).copied().unwrap_or(0) as i32;
+        let next = (cur + dir).rem_euclid(m.options.len() as i32) as usize;
+        g.mod_pending.insert(m.id, next);
+    }
+
+    /// Toggle a toggle, apply an action, or apply a choice (`option`, else the highlighted one).
+    pub fn activate_mod(&mut self, index: Option<usize>, option: Option<usize>) {
+        let Some(g) = &mut self.game else { return };
+        if g.session.stats.ram_size.load(std::sync::atomic::Ordering::Relaxed) == 0 {
+            self.toast("This core doesn't expose the console's memory, so mods can't run.", ToastKind::Error);
+            return;
+        }
+        let i = index.unwrap_or(g.index);
+        let Some(m) = g.mod_rows().get(i).map(|m| (*m).clone()) else { return };
+        let Some(pack) = g.mods.clone() else { return };
+        let message = match m.kind {
+            mods::ModKind::Toggle => {
+                let on = !g.mod_state.on.remove(&m.id);
+                if on {
+                    g.mod_state.on.insert(m.id.clone());
+                }
+                format!("{}: {}", m.name, if on { "on" } else { "off" })
+            }
+            mods::ModKind::Action => {
+                g.session.send(Command::Poke(m.set.clone()));
+                format!("{} ✓", m.name)
+            }
+            mods::ModKind::Choice => {
+                let pick = option
+                    .or(g.mod_pending.get(&m.id).copied())
+                    .or(g.mod_state.picked.get(&m.id).copied())
+                    .unwrap_or(0)
+                    .min(m.options.len().saturating_sub(1));
+                g.mod_pending.insert(m.id.clone(), pick);
+                g.mod_state.picked.insert(m.id.clone(), pick);
+                g.session.send(Command::Poke(m.options[pick].set.clone()));
+                format!("{}: {}", m.name, m.options[pick].label)
+            }
+        };
+        g.session.send(Command::SetFreezes(g.mod_state.freezes(&pack)));
+        log::info!("mod {}: {message}", m.id);
+        self.toast(message, ToastKind::Info);
+    }
+
+    /// Turn every mod off.
+    pub fn clear_mods(&mut self) {
+        let Some(g) = &mut self.game else { return };
+        g.mod_state = Default::default();
+        g.mod_pending.clear();
+        g.session.send(Command::SetFreezes(Vec::new()));
+        self.toast("All mods off", ToastKind::Info);
     }
 
     /// Step a core option (the selected one, or `index`) by `dir` and remember it.

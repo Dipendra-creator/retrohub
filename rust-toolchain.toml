@@ -1,0 +1,6 @@
+# Pinned so local builds and CI use the same compiler and clippy lints.
+# Bump deliberately (and fix any new lints) rather than on whatever stable is today.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]
+profile = "minimal"

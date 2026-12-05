@@ -14,8 +14,6 @@ default-members = ["crates/retro-app"]
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
-authors = ["RetroHub contributors"]
-rust-version = "1.85"
 
 [workspace.dependencies]
 retro-common = { path = "crates/retro-common" }
@@ -25,7 +23,6 @@ retro-audio = { path = "crates/retro-audio" }
 retro-video = { path = "crates/retro-video" }
 
 anyhow = "1"
-thiserror = "2"
 log = "0.4"
 env_logger = "0.11"
 parking_lot = "0.12"
@@ -46,6 +43,7 @@ spin_sleep = "1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 smallvec = "1"
 gpui-kit = "=0.8.0"
+trash = "5"
 cc = "1"
 
 [profile.dev]

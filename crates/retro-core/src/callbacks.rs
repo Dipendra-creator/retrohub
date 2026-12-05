@@ -582,7 +582,7 @@ pub unsafe extern "C" fn video_refresh(data: *const c_void, width: c_uint, heigh
             let s = &src[sy * row..(sy + 1) * row];
             let d = &mut frame.data[y * row..(y + 1) * row];
             d.copy_from_slice(s);
-            for px in d.chunks_exact_mut(4) {
+            for px in d.as_chunks_mut::<4>().0 {
                 px[3] = 255;
             }
         }

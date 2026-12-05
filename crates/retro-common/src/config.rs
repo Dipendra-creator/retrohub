@@ -164,6 +164,9 @@ pub struct GeneralConfig {
     pub bios_report_shown: bool,
     /// Pause emulation when the window loses focus.
     pub pause_on_focus_loss: bool,
+    /// The bundled starter game has been copied into the library once (so
+    /// deleting it keeps it deleted).
+    pub starter_games_installed: bool,
 }
 
 impl Default for GeneralConfig {
@@ -176,6 +179,7 @@ impl Default for GeneralConfig {
             auto_load_state: false,
             bios_report_shown: false,
             pause_on_focus_loss: false,
+            starter_games_installed: false,
         }
     }
 }

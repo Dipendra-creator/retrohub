@@ -99,6 +99,12 @@ impl RetroHub {
             "right" => self.nav(Nav::Right, window, cx),
             "enter" => self.nav(Nav::Confirm, window, cx),
             "escape" => self.nav(Nav::Back, window, cx),
+            // Delete (or Backspace / ⌫ on a Mac keyboard) asks to delete the selected game.
+            "delete" | "backspace" => {
+                if let Some(id) = self.selected.clone() {
+                    self.ask_delete(&id, cx);
+                }
+            }
             "/" => {
                 window.focus(&self.search_focus, cx);
                 cx.notify();
@@ -124,13 +130,13 @@ impl RetroHub {
         }
         let ks = &ev.keystroke;
         if ks.modifiers.platform || ks.modifiers.control {
-            if ks.key == "v" && ks.modifiers.platform {
+            if ks.key == "v" && ks.modifiers.secondary() {
                 if let Some(text) = cx.read_from_clipboard().and_then(|c| c.text()) {
                     self.query.push_str(text.lines().next().unwrap_or(""));
                     cx.notify();
                 }
                 cx.stop_propagation();
-            } else if ks.key == "backspace" || (ks.key == "a" && ks.modifiers.platform) {
+            } else if ks.key == "backspace" || (ks.key == "a" && ks.modifiers.secondary()) {
                 if ks.key == "backspace" {
                     self.query.clear();
                 }

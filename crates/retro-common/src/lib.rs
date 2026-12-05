@@ -18,6 +18,7 @@ pub mod hash;
 pub mod library;
 pub mod paths;
 pub mod romdb;
+pub mod starter;
 pub mod system;
 
 pub use config::Config;

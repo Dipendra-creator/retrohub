@@ -29,7 +29,7 @@ sys_by_id = {s["id"]: s for s in systems}
 
 # Cores exercised with freely distributable homebrew during development.
 TESTED = {
-    "fceumm": "Nova the Squirrel — played in the app; Super Mario Bros. (user's own dump, from .zip) — headless",
+    "fceumm": "Concentration Room (the bundled game) and the user's own Super Mario Bros. dump (from .zip) — headless; NES homebrew played in the app",
     "snes9x": "Super Boss Gaiden — played in the app, save states",
     "gambatte": "Libbet and the Magic Floor, µCity — headless",
     "mgba": "Anguna — played in the app, core options",

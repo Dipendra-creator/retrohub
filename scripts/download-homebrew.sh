@@ -15,7 +15,7 @@ RB="https://raw.githubusercontent.com/retrobrews"
 
 # system | file name | url | license / origin
 GAMES=(
-  "nes|Nova the Squirrel.nes|https://github.com/NovaSquirrel/NovaTheSquirrel/releases/download/v1.0.6a/nova.nes|GPL-3.0, NovaSquirrel"
+  "nes|Thwaite.nes|https://github.com/pinobatch/thwaite-nes/releases/download/v0.04/thwaite.nes|GPL-3.0, Damian Yerrick"
   "snes|Super Boss Gaiden.sfc|$RB/snes-games/master/superbossgaiden.sfc|freeware, retrobrews"
   "gb|Libbet and the Magic Floor.gb|https://github.com/pinobatch/libbet/releases/download/v0.08/libbet.gb|zlib, Damian Yerrick"
   "gbc|uCity.gbc|https://github.com/AntonioND/ucity/releases/download/v1.3/ucity.gbc|GPL-3.0, Antonio Nino Diaz"

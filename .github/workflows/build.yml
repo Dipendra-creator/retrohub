@@ -21,12 +21,11 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Rust toolchain
+      - name: Rust toolchain (pinned in rust-toolchain.toml)
         run: |
-          rustup update stable --no-self-update
-          rustup default stable
-          rustup component add clippy rustfmt
+          rustup show active-toolchain || rustup toolchain install
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          rustc -V
       - uses: Swatinem/rust-cache@v2
       - name: Format
         run: cargo fmt --all -- --check
@@ -54,11 +53,10 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Rust toolchain
+      - name: Rust toolchain (pinned in rust-toolchain.toml)
         run: |
-          rustup update stable --no-self-update
-          rustup default stable
-          rustup component add clippy
+          rustup show active-toolchain || rustup toolchain install
+          rustc -V
       - uses: Swatinem/rust-cache@v2
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings

@@ -3562,6 +3562,7 @@ dependencies = [
  "portable-atomic",
  "portable-atomic-util",
  "serde_core",
+ "windows-link 0.2.1",
 ]
 
 [[package]]
@@ -5775,6 +5776,7 @@ dependencies = [
  "retro-input",
  "retro-video",
  "smallvec",
+ "trash",
 ]
 
 [[package]]
@@ -5796,11 +5798,9 @@ dependencies = [
  "crc32fast",
  "dirs 6.0.0",
  "log",
- "parking_lot",
  "serde",
  "sevenz-rust",
  "sha1",
- "thiserror 2.0.21",
  "toml 0.8.23",
  "zip",
 ]
@@ -5821,7 +5821,6 @@ dependencies = [
  "retro-input",
  "retro-video",
  "spin_sleep",
- "thiserror 2.0.21",
  "windows-sys 0.61.2",
 ]
 
@@ -5844,8 +5843,6 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "image",
- "log",
- "serde",
 ]
 
 [[package]]
@@ -7260,6 +7257,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "trash"
+version = "5.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7363f9516b65bd2e855f4e6c3338b1a98efc2773c25349c958908897e1170ded"
+dependencies = [
+ "jiff",
+ "libc",
+ "log",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
+ "once_cell",
+ "percent-encoding",
+ "scopeguard",
+ "urlencoding",
+ "windows 0.62.2",
+ "windows-core 0.62.2",
+]
+
+[[package]]
 name = "triomphe"
 version = "0.1.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7391,6 +7407,12 @@ dependencies = [
  "percent-encoding",
  "serde",
 ]
+
+[[package]]
+name = "urlencoding"
+version = "2.1.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "daf8dba3b7eb870caf1ddeed7bc9d2a049f3cfdfae7cb521b087cc33ae4c49da"
 
 [[package]]
 name = "usvg"

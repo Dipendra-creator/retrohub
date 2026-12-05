@@ -120,7 +120,7 @@ fn scale_nearest(src: &VideoFrame, kx: u32, ky: u32, dst: &mut VideoFrame, mul: 
                 dst.data.copy_within(base..base + ow * 4, off);
             }
             if !identity && m != [256, 256, 256] {
-                for px in dst.data[off..off + ow * 4].chunks_exact_mut(4) {
+                for px in dst.data[off..off + ow * 4].as_chunks_mut::<4>().0 {
                     px[0] = ((px[0] as u32 * m[0]) >> 8).min(255) as u8;
                     px[1] = ((px[1] as u32 * m[1]) >> 8).min(255) as u8;
                     px[2] = ((px[2] as u32 * m[2]) >> 8).min(255) as u8;

@@ -113,9 +113,15 @@ pub enum Dialog {
         files: Vec<&'static BiosDef>,
         alternatives: Vec<String>,
     },
-    /// Per-game actions (right click).
+    /// Per-game actions (right click, or the card's ⋯ button).
     GameMenu {
         game_id: String,
+    },
+    /// Confirm removing a game from the library, optionally moving its files
+    /// to the Trash / Recycle Bin.
+    DeleteGame {
+        game_id: String,
+        files: Vec<PathBuf>,
     },
     /// A core crashed or failed; offer the other cores for the console.
     CoreFailed {
@@ -359,6 +365,17 @@ impl RetroHub {
             }
         }
 
+        // First launch: put the bundled (freely redistributable) game in the
+        // library, once. If the user deletes it, it stays deleted.
+        if !this.config.general.starter_games_installed {
+            for path in retro_common::starter::install(&this.paths) {
+                this.library.add_file(&path, None);
+            }
+            this.config.general.starter_games_installed = true;
+            this.mark_config_dirty();
+            this.mark_library_dirty();
+        }
+
         this.start_ticker(cx);
         this.load_db_and_scan(cx);
         this
@@ -401,7 +418,7 @@ impl RetroHub {
         self.scanning = true;
         let dirs = self.config.rom_dirs(&self.paths);
         let db = self.db.clone();
-        let mut lib = Library { games: self.library.games.clone() };
+        let mut lib = self.library.clone();
         let task = cx.background_executor().spawn(async move {
             let report = lib.scan(&dirs, Some(&db));
             (lib, report)
@@ -422,6 +439,11 @@ impl RetroHub {
                         g.core_override = c.core_override.clone();
                     }
                 }
+                // Games removed while the scan was running stay removed.
+                let removed_now: Vec<PathBuf> =
+                    this.library.removed.iter().filter(|p| !lib.removed.contains(p)).cloned().collect();
+                lib.games.retain(|g| !removed_now.contains(&g.path));
+                lib.removed.extend(removed_now);
                 // Games opened directly (outside the ROM folders) survive scans
                 // because `scan` only prunes inside the scanned folders.
                 this.library = lib;
@@ -666,6 +688,54 @@ impl RetroHub {
                 this.rescan(true, cx);
             }
         });
+    }
+
+    /// Ask before deleting a game (Delete key, ⋯ menu).
+    pub fn ask_delete(&mut self, game_id: &str, cx: &mut Context<Self>) {
+        let Some(game) = self.library.get(game_id) else {
+            return;
+        };
+        let files = game.files_on_disk();
+        self.dialog = Some(Dialog::DeleteGame { game_id: game_id.to_string(), files });
+        cx.notify();
+    }
+
+    /// Remove a game from the library; with `trash`, also move its files to
+    /// the Trash / Recycle Bin. Saves, states and screenshots are kept.
+    pub fn delete_game(&mut self, game_id: &str, trash: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.dialog = None;
+        if self.game.as_ref().and_then(|g| g.game_id.as_deref()) == Some(game_id) {
+            self.stop_game(window, cx);
+        }
+        let Some(game) = self.library.get(game_id).cloned() else {
+            cx.notify();
+            return;
+        };
+        if trash {
+            let files = game.files_on_disk();
+            if let Err(e) = move_to_trash(&files) {
+                log::warn!("could not move {:?} to the {TRASH_NAME}: {e}", files);
+                self.toast(format!("Couldn't move \"{}\" to the {TRASH_NAME}: {e}", game.title), ToastKind::Error);
+                cx.notify();
+                return;
+            }
+        }
+        // Select a neighbour so keyboard deletion can continue.
+        if self.selected.as_deref() == Some(game_id) {
+            let visible = self.visible_games();
+            let i = visible.iter().position(|g| g.id == game_id);
+            self.selected = i
+                .and_then(|i| visible.get(i + 1).or_else(|| i.checked_sub(1).and_then(|j| visible.get(j))))
+                .map(|g| g.id.clone());
+        }
+        self.library.remove(game_id);
+        self.mark_library_dirty();
+        if trash {
+            self.toast(format!("Moved \"{}\" to the {TRASH_NAME}", game.title), ToastKind::Success);
+        } else {
+            self.toast(format!("Removed \"{}\" from the library (the file is kept)", game.title), ToastKind::Success);
+        }
+        cx.notify();
     }
 
     /// Core that would run `game` (override → preference → table order).
@@ -994,4 +1064,21 @@ pub fn shifted_digit(key: &str) -> Option<u8> {
 
 pub fn hotkey(s: &str) -> Hotkey {
     Hotkey::parse(s).unwrap_or_default()
+}
+
+/// What the platform calls its trash.
+pub const TRASH_NAME: &str = if cfg!(target_os = "macos") { "Trash" } else { "Recycle Bin" };
+
+/// Move files to the Trash (macOS) or Recycle Bin (Windows), where the user
+/// can restore them.
+fn move_to_trash(files: &[PathBuf]) -> Result<(), trash::Error> {
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
+    let mut ctx = trash::TrashContext::default();
+    #[cfg(target_os = "macos")]
+    {
+        use trash::macos::{DeleteMethod, TrashContextExtMacos};
+        // NSFileManager needs no "control Finder" permission prompt.
+        ctx.set_delete_method(DeleteMethod::NsFileManager);
+    }
+    ctx.delete_all(files)
 }

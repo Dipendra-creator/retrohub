@@ -461,6 +461,58 @@ impl RetroHub {
                     btns,
                 )
             }
+            Dialog::DeleteGame { game_id, files } => {
+                let game = self.library.get(&game_id)?.clone();
+                let (g1, g2) = (game_id.clone(), game_id.clone());
+                const SHOWN: usize = 6;
+                let mut list = div().flex().flex_col().gap(px(2.)).text_xs().text_color(c(TEXT_FAINT));
+                for f in files.iter().take(SHOWN) {
+                    list = list.child(div().truncate().child(f.display().to_string()));
+                }
+                if files.len() > SHOWN {
+                    list = list.child(format!("… and {} more", files.len() - SHOWN));
+                }
+                let mut btns = vec![
+                    button("dg-cancel", "Cancel", Kind::Ghost, cx.listener(|this, _, _, cx| {
+                        this.close_dialog();
+                        cx.notify();
+                    }))
+                    .into_any_element(),
+                    button("dg-remove", "Remove from Library", Kind::Secondary, cx.listener(move |this, _, window, cx| {
+                        this.delete_game(&g1, false, window, cx);
+                    }))
+                    .into_any_element(),
+                ];
+                if !files.is_empty() {
+                    btns.push(
+                        button("dg-trash", format!("Move to {TRASH_NAME}"), Kind::Danger, cx.listener(move |this, _, window, cx| {
+                            this.delete_game(&g2, true, window, cx);
+                        }))
+                        .into_any_element(),
+                    );
+                }
+                (
+                    format!("Delete “{}”?", game.title),
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .text_sm()
+                        .text_color(c(TEXT_DIM))
+                        .child("Remove from Library hides the game in RetroHub and keeps the file.")
+                        .when(!files.is_empty(), |d| {
+                            d.child(format!(
+                                "Move to {TRASH_NAME} also moves {} to the {TRASH_NAME}, where you can restore {}:",
+                                if files.len() == 1 { "its file" } else { "its files" },
+                                if files.len() == 1 { "it" } else { "them" },
+                            ))
+                            .child(list)
+                        })
+                        .child(div().text_xs().child("Cartridge saves, save states and screenshots are kept."))
+                        .into_any_element(),
+                    btns,
+                )
+            }
             Dialog::GameMenu { game_id } => {
                 let game = self.library.get(&game_id)?.clone();
                 let current = self.core_for(&game, None);
@@ -549,11 +601,8 @@ impl RetroHub {
                         .into_any_element(),
                         button("gm-reveal", REVEAL_LABEL, Kind::Ghost, cx.listener(move |_, _, _, cx| cx.reveal_path(&path)))
                             .into_any_element(),
-                        button("gm-remove", "Remove", Kind::Danger, cx.listener(move |this, _, _, cx| {
-                            this.library.games.retain(|g| g.id != g2);
-                            this.dialog = None;
-                            this.mark_library_dirty();
-                            cx.notify();
+                        button("gm-remove", "Delete…", Kind::Danger, cx.listener(move |this, _, _, cx| {
+                            this.ask_delete(&g2, cx);
                         }))
                         .into_any_element(),
                         button("gm-play-default", "Play", Kind::Primary, cx.listener(move |this, _, window, cx| {

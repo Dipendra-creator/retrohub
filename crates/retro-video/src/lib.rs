@@ -95,7 +95,7 @@ impl VideoFrame {
     /// Encode as PNG (RGBA).
     pub fn to_png(&self) -> Result<Vec<u8>> {
         let mut rgba = self.data.clone();
-        for px in rgba.chunks_exact_mut(4) {
+        for px in rgba.as_chunks_mut::<4>().0 {
             px.swap(0, 2);
             px[3] = 255;
         }
@@ -179,12 +179,12 @@ pub fn convert_frame(src: &[u8], width: u32, height: u32, pitch: usize, fmt: Pix
             PixelFormat::Xrgb8888 => {
                 // Little-endian XRGB8888 is B,G,R,X in memory: already BGRA.
                 out.copy_from_slice(row);
-                for px in out.chunks_exact_mut(4) {
+                for px in out.as_chunks_mut::<4>().0 {
                     px[3] = 255;
                 }
             }
             PixelFormat::Rgb565 => {
-                for (o, p) in out.chunks_exact_mut(4).zip(row.chunks_exact(2)) {
+                for (o, p) in out.as_chunks_mut::<4>().0.iter_mut().zip(row.as_chunks::<2>().0) {
                     let v = u16::from_le_bytes([p[0], p[1]]);
                     let r = ((v >> 11) & 0x1f) as u8;
                     let g = ((v >> 5) & 0x3f) as u8;
@@ -196,7 +196,7 @@ pub fn convert_frame(src: &[u8], width: u32, height: u32, pitch: usize, fmt: Pix
                 }
             }
             PixelFormat::Rgb1555 => {
-                for (o, p) in out.chunks_exact_mut(4).zip(row.chunks_exact(2)) {
+                for (o, p) in out.as_chunks_mut::<4>().0.iter_mut().zip(row.as_chunks::<2>().0) {
                     let v = u16::from_le_bytes([p[0], p[1]]);
                     let r = ((v >> 10) & 0x1f) as u8;
                     let g = ((v >> 5) & 0x1f) as u8;
@@ -220,7 +220,7 @@ pub fn convert_gl_rgba(src: &[u8], width: u32, height: u32, flip: bool, dst: &mu
         let sy = if flip { height as usize - 1 - y } else { y };
         let s = &src[sy * row..(sy + 1) * row];
         let d = &mut dst.data[y * row..(y + 1) * row];
-        for (o, p) in d.chunks_exact_mut(4).zip(s.chunks_exact(4)) {
+        for (o, p) in d.as_chunks_mut::<4>().0.iter_mut().zip(s.as_chunks::<4>().0) {
             o[0] = p[2];
             o[1] = p[1];
             o[2] = p[0];

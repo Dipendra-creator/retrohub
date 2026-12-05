@@ -28,6 +28,12 @@ save states, controllers, shaders and core settings are all in one window.
 - **Audio.** 48 kHz output with dynamic rate control, about 64 ms of buffering, plus volume and mute.
 - **Input.** Keyboard and up to four controllers with hot-plugging. Bindings are remapped by
   clicking a field and pressing a key or button.
+- **A game to start with.** RetroHub comes with *Concentration Room*, a free NES game, so the
+  library isn't empty on first launch (you still need an NES core, see below).
+- **Deleting games.** Select a game and press Delete (⌫), or open its menu (right-click or the
+  card's ⋯ button) → **Delete…**. *Remove from Library* keeps the file; *Move to Trash* / *Move
+  to Recycle Bin* also moves the game's files (all tracks of a disc image) where you can restore
+  them. Saves and save states are kept.
 - **Robustness.** Bad ROMs produce an error message, never a crash. A crash inside a core stops the
   game and offers the console's other cores, without bringing RetroHub down.
 
@@ -133,7 +139,8 @@ next to `RetroHub.exe` for a portable install).
 3. **Games.** Put them anywhere and add the folder in **Settings → General → Add folder…**, or drop
    them on the window. A sub-folder per console is not required, but helps detection of ambiguous
    formats (`.bin`, `.iso`, `.zip`). Multi-disc games work through `.m3u` playlists.
-4. To try RetroHub right away, `./scripts/download-homebrew.sh` (macOS) fetches a handful of free,
+4. RetroHub puts its bundled game, *Concentration Room*, in `roms/nes/` on first launch. To try
+   more consoles, `./scripts/download-homebrew.sh` (macOS) fetches a handful of free,
    redistributable homebrew games into `roms/`.
 
 **Cover art.** Put `<game file name>.png` (or `.jpg`) in `covers/<console>/` (console slugs such as
@@ -157,6 +164,14 @@ RetroHub. To play a disc you own:
    Without one, RetroHub plays the game with PCSX ReARMed's built-in BIOS.
 4. **Two players.** The keyboard is player 1. Connect a controller for player 2. In a fighting
    game, the face buttons map to □ = A key, △ = S, ✕ = Z, ○ = X.
+
+## Bundled game
+
+*Concentration Room* (room lite 0.02a) © 2010 Damian Yerrick, from
+[pinobatch/croom-nes](https://github.com/pinobatch/croom-nes). It is free software (GPL-3.0 or
+later), and its author explicitly allows distributing exact copies of the released ROM, which
+is what RetroHub ships, unmodified, with the author's notice next to it
+(`assets/games/nes/Concentration Room - license.txt`). RetroHub never bundles commercial games.
 
 ## Controls
 

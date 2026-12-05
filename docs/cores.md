@@ -396,7 +396,7 @@ On macOS, with freely distributable homebrew; the only commercial game tried was
 
 | Core | Game(s) |
 |---|---|
-| FCEUmm | Nova the Squirrel — played in the app; Super Mario Bros. (user's own dump, from .zip) — headless |
+| FCEUmm | Concentration Room (the bundled game) and the user's own Super Mario Bros. dump (from .zip) — headless; NES homebrew played in the app |
 | Snes9x | Super Boss Gaiden — played in the app, save states |
 | Gambatte | Libbet and the Magic Floor, µCity — headless |
 | mGBA | Anguna — played in the app, core options |

@@ -18,6 +18,7 @@ crossbeam-channel.workspace = true
 image.workspace = true
 smallvec.workspace = true
 gpui-kit.workspace = true
+trash.workspace = true
 retro-common.workspace = true
 retro-core.workspace = true
 retro-input.workspace = true

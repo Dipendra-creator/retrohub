@@ -505,8 +505,9 @@ pub struct UpdateConfig {
     pub auto_check: bool,
     /// GitHub repository (`owner/name`) the releases come from.
     pub repo: String,
-    /// GitHub token with read access, needed only while the repository is
-    /// private. `RETROHUB_GITHUB_TOKEN` in the environment takes precedence.
+    /// GitHub token with read access to the releases, to use instead of the
+    /// one built into release builds. `RETROHUB_GITHUB_TOKEN` in the
+    /// environment takes precedence over both.
     pub token: String,
     /// Unix time of the last automatic check.
     pub last_check: u64,
@@ -526,13 +527,47 @@ impl Default for UpdateConfig {
     }
 }
 
+/// Where the update token comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TokenSource {
+    /// `RETROHUB_GITHUB_TOKEN`
+    Environment,
+    /// Pasted in Settings → Updates (`[updates] token`)
+    Config,
+    /// Built into this copy by CI
+    BuiltIn,
+}
+
 impl UpdateConfig {
-    /// The token to use, if any (environment first, then the config file).
+    /// The token to use and where it came from: the environment, then the
+    /// config file, then the one built into release builds.
+    pub fn token_with_source(&self) -> Option<(String, TokenSource)> {
+        if let Some(t) = std::env::var("RETROHUB_GITHUB_TOKEN").ok().filter(|t| !t.trim().is_empty()) {
+            return Some((t.trim().to_string(), TokenSource::Environment));
+        }
+        if !self.token.trim().is_empty() {
+            return Some((self.token.trim().to_string(), TokenSource::Config));
+        }
+        crate::update::built_in_token().map(|t| (t, TokenSource::BuiltIn))
+    }
+
     pub fn effective_token(&self) -> Option<String> {
-        std::env::var("RETROHUB_GITHUB_TOKEN")
-            .ok()
-            .filter(|t| !t.trim().is_empty())
-            .or_else(|| (!self.token.trim().is_empty()).then(|| self.token.trim().to_string()))
+        self.token_with_source().map(|(t, _)| t)
+    }
+
+    pub fn token_source(&self) -> Option<TokenSource> {
+        self.token_with_source().map(|(_, s)| s)
+    }
+
+    /// The repository to read releases from (configs that still name the
+    /// source repository, as 0.2.0 wrote them, move to the releases one).
+    pub fn effective_repo(&self) -> &str {
+        let repo = self.repo.trim();
+        if repo.is_empty() || repo.eq_ignore_ascii_case(crate::update::LEGACY_REPO) {
+            crate::update::DEFAULT_REPO
+        } else {
+            repo
+        }
     }
 }
 

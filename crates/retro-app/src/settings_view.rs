@@ -1328,7 +1328,8 @@ impl RetroHub {
     fn settings_updates(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let current = retro_common::update::Version::current();
         let u = self.config.updates.clone();
-        let env_token = std::env::var("RETROHUB_GITHUB_TOKEN").is_ok_and(|t| !t.trim().is_empty());
+        let source = u.token_source();
+        let repo = u.effective_repo().to_string();
         let can_update = crate::updater::can_self_update();
 
         let headline = |text: String| div().text_lg().font_weight(FontWeight::SEMIBOLD).child(text);
@@ -1466,14 +1467,19 @@ impl RetroHub {
             }
         }
 
-        let token_state = if env_token {
-            chip("from RETROHUB_GITHUB_TOKEN", GOOD)
-        } else if u.token.is_empty() {
-            chip("not set", TEXT_FAINT)
-        } else {
-            chip("saved", GOOD)
+        use retro_common::config::TokenSource;
+        let token_state = match source {
+            Some(TokenSource::Environment) => chip("from RETROHUB_GITHUB_TOKEN", GOOD),
+            Some(TokenSource::Config) => chip("pasted", GOOD),
+            Some(TokenSource::BuiltIn) => chip("built in", GOOD),
+            None => chip("not set", TEXT_FAINT),
         };
-        let releases_url = format!("https://github.com/{}/releases", u.repo);
+        let token_help = if source == Some(TokenSource::BuiltIn) {
+            "This copy has a read-only token built in. Paste one only to replace it."
+        } else {
+            "The releases are private, so updates need a read-only token. Copy it, then press Paste."
+        };
+        let releases_url = format!("https://github.com/{repo}/releases");
 
         div()
             .flex()
@@ -1496,12 +1502,12 @@ impl RetroHub {
             .child(section_title("Source"))
             .child(setting_row(
                 "Releases",
-                Some(&format!("github.com/{}", u.repo)),
+                Some(&format!("github.com/{repo}")),
                 button("upd-releases", "Open", Kind::Ghost, cx.listener(move |_, _, _, cx| cx.open_url(&releases_url))),
             ))
             .child(setting_row(
                 "GitHub token",
-                Some("Only while the repository is private: a read-only token. Copy it, then press Paste."),
+                Some(token_help),
                 div()
                     .flex()
                     .items_center()

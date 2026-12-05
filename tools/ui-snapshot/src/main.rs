@@ -18,6 +18,21 @@ use gpui::{px, size, AppContext, Entity, HeadlessAppContext, Window};
 use retro_common::{AppPaths, Config};
 use std::sync::Arc;
 
+/// Run `f` on the app and return its result.
+fn update_ret<T: 'static>(
+    cx: &mut HeadlessAppContext,
+    win: gpui::WindowHandle<RetroHub>,
+    f: impl FnOnce(&mut RetroHub) -> T,
+) -> anyhow::Result<T> {
+    let mut f = Some(f);
+    let mut out = None;
+    cx.update_window(win.into(), |view, _, cx| {
+        let e: Entity<RetroHub> = view.downcast().unwrap();
+        e.update(cx, |t, _| out = Some((f.take().unwrap())(t)));
+    })?;
+    Ok(out.unwrap())
+}
+
 fn main() -> anyhow::Result<()> {
     let mut args = std::env::args().skip(1);
     let out = std::path::PathBuf::from(args.next().expect("output dir"));
@@ -124,6 +139,202 @@ fn main() -> anyhow::Result<()> {
             e.update(cx, |t, cx| f(t, window, cx));
         })
     };
+    // SNAP_README=1: the pictures in README.md (docs/media). Uses a library of free
+    // homebrew games; SNAP_SEED=1 first plays each for a few seconds so it gets a
+    // thumbnail from its last session.
+    if std::env::var_os("SNAP_README").is_some() {
+        let tick_wait = |cx: &mut HeadlessAppContext, ms: u64| -> anyhow::Result<()> {
+            for _ in 0..ms / 50 {
+                update(cx, &|t, _, cx| t.tick(cx))?;
+                cx.update_window(win.into(), |_, window, cx| window.draw(cx).clear(cx))?;
+                cx.run_until_parked();
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            Ok(())
+        };
+        let press = |cx: &mut HeadlessAppContext, key: &str, ms: u64| -> anyhow::Result<()> {
+            let k = key.to_string();
+            update(cx, &|t, _, _| t.input.set_key(&k, true))?;
+            tick_wait(cx, ms)?;
+            update(cx, &|t, _, _| t.input.set_key(&k, false))?;
+            tick_wait(cx, 100)
+        };
+        let launch = |cx: &mut HeadlessAppContext, title: &str| -> anyhow::Result<()> {
+            let title = title.to_string();
+            update(cx, &|t, window, cx| {
+                t.dialog = None;
+                t.screen = Screen::Library;
+                match t.library.games.iter().find(|g| g.title == title).map(|g| g.id.clone()) {
+                    Some(id) => t.launch(&id, None, false, window, cx),
+                    None => eprintln!("{title} is not in the library"),
+                }
+            })
+        };
+        let stop = |cx: &mut HeadlessAppContext| -> anyhow::Result<()> {
+            update(cx, &|t, window, cx| t.stop_game(window, cx))?;
+            wait(cx, 1200);
+            Ok(())
+        };
+        let demo = std::env::var("SNAP_DEMO").unwrap_or_else(|_| "Break An Egg".into());
+
+        if std::env::var_os("SNAP_SEED").is_some() {
+            let titles: Vec<String> = update_ret(&mut cx, win, |t| t.library.games.iter().map(|g| g.title.clone()).collect())?;
+            for title in titles {
+                println!("seeding {title}");
+                launch(&mut cx, &title)?;
+                tick_wait(&mut cx, 6000)?;
+                for _ in 0..3 {
+                    press(&mut cx, "enter", 150)?;
+                    tick_wait(&mut cx, 1800)?;
+                }
+                press(&mut cx, "x", 150)?;
+                tick_wait(&mut cx, 1500)?;
+                stop(&mut cx)?;
+            }
+        }
+
+        // A lived-in library: play time, recent games and favourites.
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs();
+        let demo_title = demo.clone();
+        update(&mut cx, &move |t, _, _| {
+            let _ = &demo_title;
+            let order = [
+                ("30 Years of Nintendont", 40u64 * 60, 5u64 * 3600 + 1200, true),
+                ("gridlee", 3 * 3600, 3 * 3600 + 600, false),
+                ("Anguna", 26 * 3600, 7 * 3600, true),
+                ("Sblobber64", 50 * 3600, 2 * 3600, true),
+                ("Super Boss Gaiden", 75 * 3600, 3000, false),
+                ("Libbet and the Magic Floor", 120 * 3600, 5400, false),
+            ];
+            for g in &mut t.library.games {
+                if let Some((_, ago, secs, fav)) = order.iter().find(|o| o.0 == g.title) {
+                    g.last_played = Some(now - ago);
+                    g.playtime_secs = *secs;
+                    g.play_count = (*secs / 1800).max(1) as u32;
+                    g.favorite = *fav;
+                } else {
+                    g.last_played = None;
+                    g.playtime_secs = 0;
+                    g.play_count = 0;
+                }
+            }
+            t.config.appearance = Default::default();
+            t.apply_config();
+            t.screen = Screen::Library;
+            t.dialog = None;
+            t.toasts.clear();
+            t.selected = t.library.games.iter().find(|g| g.title == "Sblobber64").map(|g| g.id.clone());
+            t.page_key += 1;
+        })?;
+        wait(&mut cx, 600);
+        shot(&mut cx, "library")?;
+
+        for theme in ["midnight", "violet", "ember", "forest", "ocean", "crt", "graphite", "daylight"] {
+            let id = theme.to_string();
+            update(&mut cx, &move |t, _, _| {
+                t.config.appearance.theme = id.clone();
+                t.config.appearance.accent = None;
+                t.apply_config();
+                t.page_key += 1;
+            })?;
+            wait(&mut cx, 300);
+            shot(&mut cx, &format!("theme-{theme}"))?;
+        }
+
+        update(&mut cx, &|t, _, _| {
+            t.config.appearance = Default::default();
+            t.apply_config();
+            t.screen = Screen::Settings;
+        })?;
+        for (tab, name) in [
+            (SettingsTab::General, "settings-general"),
+            (SettingsTab::Appearance, "settings-appearance"),
+            (SettingsTab::Video, "settings-video"),
+            (SettingsTab::Input, "settings-controls"),
+            (SettingsTab::Cores, "settings-cores"),
+            (SettingsTab::Bios, "settings-bios"),
+        ] {
+            update(&mut cx, &move |t, _, _| t.settings_tab = tab)?;
+            wait(&mut cx, 300);
+            shot(&mut cx, name)?;
+        }
+        update(&mut cx, &|t, _, _| {
+            use retro_common::update::{Asset, Release, Version};
+            t.settings_tab = SettingsTab::Updates;
+            t.update = UpdateStatus::Available(Release {
+                tag: "v0.3.0".into(),
+                version: Version::parse("0.3.0").unwrap(),
+                name: "RetroHub v0.3.0".into(),
+                notes: "## What's new\n* Updates read from the releases repository with a built-in read-only token\n* `--update --force` reinstalls the latest version\n* New README with screenshots and diagrams".into(),
+                url: "https://github.com/Dipendra-creator/retrohub-releases/releases/tag/v0.3.0".into(),
+                assets: vec![Asset { name: "RetroHub-0.3.0-macos-universal.zip".into(), api_url: "https://api.github.com/x".into(), size: 15_700_000, digest: None }],
+            });
+        })?;
+        wait(&mut cx, 300);
+        shot(&mut cx, "settings-updates")?;
+        update(&mut cx, &|t, _, _| { t.screen = Screen::Library; t.page_key += 1; t.toasts.clear(); })?;
+        wait(&mut cx, 300);
+        shot(&mut cx, "library-update")?;
+        update(&mut cx, &|t, _, _| t.update = UpdateStatus::UpToDate)?;
+
+        // In game: the controls card, play, save states and the pause menu.
+        update(&mut cx, &|t, _, _| t.config.appearance = Default::default())?;
+        launch(&mut cx, &demo)?;
+        tick_wait(&mut cx, 1500)?;
+        shot(&mut cx, "game-controls-card")?;
+        tick_wait(&mut cx, 4000)?;
+        for _ in 0..3 {
+            press(&mut cx, "enter", 150)?;
+            tick_wait(&mut cx, 1500)?;
+        }
+        tick_wait(&mut cx, 5000)?;
+        let frames: u32 = std::env::var("SNAP_FRAMES").ok().and_then(|v| v.parse().ok()).unwrap_or(60);
+        for i in 0..frames {
+            // Steer: right for a while, then left, with the odd jump.
+            let right = (i / 9) % 2 == 0;
+            update(&mut cx, &move |t, _, _| {
+                t.input.set_key("right", right);
+                t.input.set_key("left", !right);
+            })?;
+            if i % 14 == 3 {
+                update(&mut cx, &|t, _, _| t.input.set_key("x", true))?;
+            }
+            if i % 14 == 9 {
+                update(&mut cx, &|t, _, _| t.input.set_key("x", false))?;
+            }
+            tick_wait(&mut cx, 100)?;
+            shot(&mut cx, &format!("play-{i:03}"))?;
+        }
+        update(&mut cx, &|t, _, _| {
+            t.input.set_key("right", false);
+            t.input.set_key("left", false);
+            t.input.set_key("x", false);
+        })?;
+        // Three save states a moment apart, for the slot grid.
+        for slot in 1..=3u8 {
+            update(&mut cx, &move |t, _, _| {
+                if let Some(g) = &t.game {
+                    g.session.send(retro_core::Command::SaveState(slot));
+                }
+            })?;
+            tick_wait(&mut cx, 900)?;
+        }
+        tick_wait(&mut cx, 800)?;
+        update(&mut cx, &|t, _, cx| { t.toasts.clear(); t.open_menu(cx); })?;
+        tick_wait(&mut cx, 400)?;
+        shot(&mut cx, "pause-menu")?;
+        update(&mut cx, &|t, _, _| {
+            if let Some(g) = &mut t.game {
+                g.page = PausePage::Load;
+                g.index = 1;
+            }
+        })?;
+        tick_wait(&mut cx, 600)?;
+        shot(&mut cx, "pause-load")?;
+        stop(&mut cx)?;
+        return Ok(());
+    }
+
     // SNAP_GAME="<title>" [SNAP_CORE=<core id>]: launch that game instead and
     // capture it a few times (checks loading, core fallback and the toasts).
     if let Ok(title) = std::env::var("SNAP_GAME") {

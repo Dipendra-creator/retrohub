@@ -639,7 +639,7 @@ impl RetroHub {
             return;
         }
         self.update = UpdateStatus::Checking;
-        let repo = self.config.updates.repo.clone();
+        let repo = self.config.updates.effective_repo().to_string();
         let token = self.config.updates.effective_token();
         let task =
             cx.background_executor().spawn(async move { crate::updater::latest_release(&repo, token.as_deref()) });

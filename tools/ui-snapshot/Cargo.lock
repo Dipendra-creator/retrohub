@@ -5919,7 +5919,7 @@ dependencies = [
 
 [[package]]
 name = "retro-audio"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "audioadapter-buffers",
@@ -5930,7 +5930,7 @@ dependencies = [
 
 [[package]]
 name = "retro-common"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "crc32fast",
@@ -5947,7 +5947,7 @@ dependencies = [
 
 [[package]]
 name = "retro-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "cc",
@@ -5966,7 +5966,7 @@ dependencies = [
 
 [[package]]
 name = "retro-input"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "crossbeam-channel",
@@ -5979,7 +5979,7 @@ dependencies = [
 
 [[package]]
 name = "retro-video"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "image",

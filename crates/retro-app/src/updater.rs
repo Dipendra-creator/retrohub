@@ -67,10 +67,14 @@ fn curl(url: &str, accept: &str, token: Option<&str>, out: Option<&Path>) -> Res
         let code = err.split("error: ").nth(1).and_then(|s| s.trim().parse::<u16>().ok());
         bail!(match code {
             Some(404) if token.is_none() => {
-                "no release found. If the repository is private, add a GitHub token in Settings → Updates.".to_string()
+                "no release found. The releases are private, and this copy has no token: add one in Settings → Updates."
+                    .to_string()
             }
-            Some(404) => "no release found (or the token has no access to the repository).".to_string(),
-            Some(401) => "GitHub refused the token (expired or wrong?).".to_string(),
+            Some(404) => "no release found, or the token can't read the releases repository.".to_string(),
+            Some(401) => "GitHub refused the token (it may have expired or been deleted).".to_string(),
+            Some(403) if token.is_none() => {
+                "GitHub's hourly limit for requests without a token was reached; try again later.".to_string()
+            }
             Some(403) => "GitHub refused the request (rate limit or token permissions); try again later.".to_string(),
             _ if err.contains("resolve host") || err.contains("connect") => {
                 "could not reach GitHub. Check your internet connection.".to_string()
@@ -144,6 +148,11 @@ fn mac_bundle() -> Option<PathBuf> {
 /// Can this copy of RetroHub update itself? (Not a development build run
 /// with `cargo run`, and in a folder it can write to.)
 pub fn can_self_update() -> Result<()> {
+    // tools/ui-snapshot shows the Updates page as the installed app sees it
+    // (debug builds only; release builds ignore the variable).
+    if cfg!(debug_assertions) && std::env::var_os("RETROHUB_SNAPSHOT_INSTALLED").is_some() {
+        return Ok(());
+    }
     if cfg!(target_os = "macos") {
         let bundle = mac_bundle().context("updates work in the installed RetroHub.app, not in a development build")?;
         writable(bundle.parent().context("no parent folder")?)
@@ -295,25 +304,37 @@ if ($Restart -eq 1) { Start-Process -FilePath $Exe }
     Ok(())
 }
 
-/// `retrohub --check-update` / `retrohub --update [--no-restart]`.
+/// `retrohub --check-update` / `retrohub --update [--force] [--no-restart]`.
+/// `--force` installs the latest release even when it isn't newer (a repair).
 pub fn cli(config: &retro_common::Config, args: &[String]) -> i32 {
+    let flag = |f: &str| args.iter().any(|a| a == f);
     let run = || -> Result<()> {
-        let token = config.updates.effective_token();
+        let token = config.updates.token_with_source();
+        let source = match token.as_ref().map(|(_, s)| *s) {
+            Some(retro_common::config::TokenSource::Environment) => "token from RETROHUB_GITHUB_TOKEN",
+            Some(retro_common::config::TokenSource::Config) => "token from config.toml",
+            Some(retro_common::config::TokenSource::BuiltIn) => "built-in token",
+            None => "no token",
+        };
+        let token = token.map(|(t, _)| t);
+        let repo = config.updates.effective_repo();
         let current = Version::current();
-        let release = latest_release(&config.updates.repo, token.as_deref())?;
+        println!("source:    github.com/{repo} ({source})");
+        let release = latest_release(repo, token.as_deref())?;
         println!("installed: {current}\nlatest:    {} ({})", release.version, release.url);
-        if !release.is_newer_than(&current) {
+        let force = flag("--update") && flag("--force");
+        if !release.is_newer_than(&current) && !force {
             println!("RetroHub is up to date.");
             return Ok(());
         }
-        if !args.iter().any(|a| a == "--update") {
+        if !flag("--update") {
             println!("Run with --update to install it.");
             return Ok(());
         }
         let asset = release.asset_for_this_platform().context("the release has no download for this platform")?;
         println!("downloading {} ({:.1} MB)…", asset.name, asset.size as f64 / 1e6);
         let zip = download(asset, token.as_deref())?;
-        let restart = !args.iter().any(|a| a == "--no-restart");
+        let restart = !flag("--no-restart");
         install(&zip, restart)?;
         println!("installed {}{}", release.version, if restart { "; restarting" } else { "" });
         Ok(())

@@ -1,6 +1,7 @@
 # Build output
 /target/
 /dist/
+/tools/ui-snapshot/target/
 
 # macOS
 .DS_Store

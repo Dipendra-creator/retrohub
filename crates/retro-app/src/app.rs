@@ -1,0 +1,956 @@
+//! Application state and behaviour: library, launching games, the running
+//! session, input routing, hotkeys and persistence. Rendering lives in the
+//! `*_view.rs` modules.
+
+use crate::images::ImageCache;
+use crate::viewport::ViewportState;
+use gpui_kit::*;
+use retro_common::bios::{self, MissingBios};
+use retro_common::config::{RetroButton, ShaderMode};
+use retro_common::library::{GameEntry, Library};
+use retro_common::romdb::RomDb;
+use retro_common::system::{BiosDef, SystemId};
+use retro_common::{AppPaths, Config};
+use retro_core::{Command, CoreManager, Event, GameSource, OptionDef, Session, SessionConfig, SessionInfo};
+use retro_input::Hotkey;
+use retro_input::{InputManager, PadEvent, PadInfo};
+use retro_video::FilterMode;
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+actions!(retrohub, [Quit, OpenGame, ToggleFullscreen, ShowLibrary, ShowSettings, RescanLibrary, FocusSearch, About]);
+
+pub const SLOT_COUNT: u8 = 10;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Screen {
+    Library,
+    Settings,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Section {
+    All,
+    Recent,
+    Favorites,
+    System(SystemId),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SortMode {
+    Title,
+    LastPlayed,
+    MostPlayed,
+}
+
+impl SortMode {
+    pub const ALL: [SortMode; 3] = [SortMode::Title, SortMode::LastPlayed, SortMode::MostPlayed];
+    pub fn label(self) -> &'static str {
+        match self {
+            SortMode::Title => "Title",
+            SortMode::LastPlayed => "Last played",
+            SortMode::MostPlayed => "Most played",
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SettingsTab {
+    General,
+    Video,
+    Audio,
+    Input,
+    Cores,
+    Bios,
+}
+
+impl SettingsTab {
+    pub const ALL: [SettingsTab; 6] = [
+        SettingsTab::General,
+        SettingsTab::Video,
+        SettingsTab::Audio,
+        SettingsTab::Input,
+        SettingsTab::Cores,
+        SettingsTab::Bios,
+    ];
+    pub fn label(self) -> &'static str {
+        match self {
+            SettingsTab::General => "General",
+            SettingsTab::Video => "Video",
+            SettingsTab::Audio => "Audio",
+            SettingsTab::Input => "Controls",
+            SettingsTab::Cores => "Cores",
+            SettingsTab::Bios => "BIOS",
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ToastKind {
+    Info,
+    Success,
+    Error,
+}
+
+pub struct Toast {
+    pub text: String,
+    pub kind: ToastKind,
+    pub until: Instant,
+}
+
+#[derive(Clone, Debug)]
+pub enum Dialog {
+    /// First launch: required BIOS files that are missing for installed cores.
+    BiosReport(Vec<MissingBios>),
+    /// About to launch a game whose core needs a BIOS that is missing.
+    MissingBios {
+        game_id: String,
+        core_id: String,
+        files: Vec<&'static BiosDef>,
+        alternatives: Vec<String>,
+    },
+    /// Per-game actions (right click).
+    GameMenu {
+        game_id: String,
+    },
+    /// A core crashed or failed; offer the other cores for the console.
+    CoreFailed {
+        game_id: String,
+        message: String,
+        alternatives: Vec<String>,
+    },
+    About,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum CaptureTarget {
+    Keyboard(RetroButton),
+    Gamepad(RetroButton),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PausePage {
+    Main,
+    Save,
+    Load,
+    Options,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PauseItem {
+    Resume,
+    SaveState,
+    LoadState,
+    Reset,
+    Screenshot,
+    CoreOptions,
+    NextDisc,
+    Settings,
+    Quit,
+}
+
+impl PauseItem {
+    pub fn label(self) -> &'static str {
+        match self {
+            PauseItem::Resume => "Resume",
+            PauseItem::SaveState => "Save state",
+            PauseItem::LoadState => "Load state",
+            PauseItem::Reset => "Reset",
+            PauseItem::Screenshot => "Screenshot",
+            PauseItem::CoreOptions => "Core options",
+            PauseItem::NextDisc => "Change disc",
+            PauseItem::Settings => "Settings",
+            PauseItem::Quit => "Quit to library",
+        }
+    }
+}
+
+pub struct RunningGame {
+    pub session: Session,
+    pub game_id: Option<String>,
+    pub title: String,
+    pub system: SystemId,
+    pub core_id: String,
+    pub core_name: String,
+    pub states_dir: PathBuf,
+    pub info: Option<SessionInfo>,
+    pub options: Vec<(OptionDef, String)>,
+    pub menu_open: bool,
+    pub page: PausePage,
+    pub index: usize,
+    pub slot: u8,
+    pub fast_forward: bool,
+    pub started: Instant,
+    pub entered_fullscreen: bool,
+    /// Pad buttons currently held (for the Select+Start menu combo).
+    pub pad_held: HashSet<String>,
+}
+
+impl RunningGame {
+    pub fn menu_items(&self) -> Vec<PauseItem> {
+        let mut v = vec![
+            PauseItem::Resume,
+            PauseItem::SaveState,
+            PauseItem::LoadState,
+            PauseItem::Reset,
+            PauseItem::Screenshot,
+            PauseItem::CoreOptions,
+        ];
+        if self.info.as_ref().is_some_and(|i| i.disc_count > 1) {
+            v.push(PauseItem::NextDisc);
+        }
+        v.push(PauseItem::Settings);
+        v.push(PauseItem::Quit);
+        v
+    }
+
+    pub fn visible_options(&self) -> Vec<&(OptionDef, String)> {
+        self.options.iter().filter(|(d, _)| d.visible && d.values.len() > 1).collect()
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Nav {
+    Up,
+    Down,
+    Left,
+    Right,
+    Confirm,
+    Back,
+}
+
+pub struct RetroHub {
+    pub paths: AppPaths,
+    pub config: Config,
+    pub library: Library,
+    pub cores: CoreManager,
+    pub db: Arc<RomDb>,
+    pub input: InputManager,
+    pub focus: FocusHandle,
+    pub search_focus: FocusHandle,
+    pub screen: Screen,
+    pub section: Section,
+    pub sort: SortMode,
+    pub query: String,
+    pub selected: Option<String>,
+    pub grid_cols: usize,
+    pub grid_scroll: UniformListScrollHandle,
+    pub settings_tab: SettingsTab,
+    pub game: Option<RunningGame>,
+    pub viewport: Rc<RefCell<ViewportState>>,
+    pub images: ImageCache,
+    pub toasts: Vec<Toast>,
+    pub dialog: Option<Dialog>,
+    pub capture: Option<CaptureTarget>,
+    pub pads: Vec<PadInfo>,
+    pub scanning: bool,
+    pub bios_cache: Option<(Instant, Vec<bios::BiosStatus>)>,
+    config_dirty: Option<Instant>,
+    library_dirty: Option<Instant>,
+    /// Pad buttons held while in the library (menu navigation).
+    pub lib_pad_held: HashSet<String>,
+    /// A session that ended on its own, finished in `render` (needs the window).
+    pub pending_finish: Option<(RunningGame, u64)>,
+    /// Gamepad navigation collected by `tick`, run in `render`.
+    pub pending_nav: Vec<Nav>,
+    _subs: Vec<Subscription>,
+}
+
+impl RetroHub {
+    pub fn new(paths: AppPaths, config: Config, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let input = InputManager::new(config.input.clone());
+        let cores = CoreManager::scan(&paths.cores);
+        log::info!("{} core(s) installed in {}", cores.cores.len(), paths.cores.display());
+        let library = Library::load(&paths.library_file);
+        let focus = cx.focus_handle();
+        let search_focus = cx.focus_handle();
+        window.focus(&focus, cx);
+
+        let mut subs = Vec::new();
+        subs.push(cx.observe_window_bounds(window, |this, window, _cx| {
+            if window.is_fullscreen() {
+                return;
+            }
+            if let WindowBounds::Windowed(b) = window.window_bounds() {
+                // `window_bounds` is the frame (title bar included) but a new
+                // window is created from its content size: save the content
+                // size, or the window grows by a title bar on every launch.
+                let content = window.viewport_size();
+                let w = &mut this.config.window;
+                w.width = f32::from(content.width).max(640.0);
+                w.height = f32::from(content.height).max(400.0);
+                w.x = Some(f32::from(b.origin.x));
+                w.y = Some(f32::from(b.origin.y));
+                this.mark_config_dirty();
+            }
+        }));
+        subs.push(cx.observe_window_activation(window, |this, window, cx| {
+            if !window.is_window_active() {
+                this.input.release_all_keys();
+                if this.config.general.pause_on_focus_loss {
+                    if let Some(g) = &this.game {
+                        if !g.menu_open {
+                            this.open_menu(cx);
+                        }
+                    }
+                }
+            }
+        }));
+        subs.push(cx.on_app_quit(|this, _cx| {
+            this.shutdown();
+            async {}
+        }));
+        let weak = cx.weak_entity();
+        window.on_window_should_close(cx, move |_window, cx| {
+            let _ = weak.update(cx, |this, _cx| this.shutdown());
+            cx.quit();
+            true
+        });
+
+        let viewport = Rc::new(RefCell::new(ViewportState::default()));
+        viewport.borrow_mut().scale = config.video.scale_mode;
+
+        let mut this = Self {
+            paths,
+            config,
+            library,
+            cores,
+            db: Arc::new(RomDb::default()),
+            input,
+            focus,
+            search_focus,
+            screen: Screen::Library,
+            section: Section::All,
+            sort: SortMode::Title,
+            query: String::new(),
+            selected: None,
+            grid_cols: 5,
+            grid_scroll: UniformListScrollHandle::new(),
+            settings_tab: SettingsTab::General,
+            game: None,
+            viewport,
+            images: ImageCache::default(),
+            toasts: Vec::new(),
+            dialog: None,
+            capture: None,
+            pads: Vec::new(),
+            scanning: false,
+            bios_cache: None,
+            config_dirty: None,
+            library_dirty: None,
+            lib_pad_held: HashSet::new(),
+            pending_finish: None,
+            pending_nav: Vec::new(),
+            _subs: subs,
+        };
+
+        // First launch: tell the user which BIOS files their cores still need.
+        if !this.config.general.bios_report_shown && !this.cores.cores.is_empty() {
+            let missing = bios::missing_required(&this.config.bios_dir(&this.paths), &this.cores.ids());
+            if !missing.is_empty() {
+                this.dialog = Some(Dialog::BiosReport(missing));
+            } else {
+                this.config.general.bios_report_shown = true;
+                this.mark_config_dirty();
+            }
+        }
+
+        this.start_ticker(cx);
+        this.load_db_and_scan(cx);
+        this
+    }
+
+    // ------------------------------------------------------------ background
+
+    fn start_ticker(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| loop {
+            cx.background_executor().timer(Duration::from_millis(16)).await;
+            let alive = this.update(cx, |this, cx| this.tick(cx)).is_ok();
+            if !alive {
+                break;
+            }
+        })
+        .detach();
+    }
+
+    /// Load the ROM database (if any `.dat` files are installed), then scan.
+    fn load_db_and_scan(&mut self, cx: &mut Context<Self>) {
+        let db_dir = self.paths.db.clone();
+        let task = cx.background_executor().spawn(async move { RomDb::load_dir(&db_dir) });
+        cx.spawn(async move |this, cx| {
+            let db = task.await;
+            let _ = this.update(cx, |this, cx| {
+                if db.files_loaded > 0 {
+                    log::info!("ROM database: {} file(s) loaded", db.files_loaded);
+                }
+                this.db = Arc::new(db);
+                this.rescan(false, cx);
+            });
+        })
+        .detach();
+    }
+
+    pub fn rescan(&mut self, announce: bool, cx: &mut Context<Self>) {
+        if self.scanning {
+            return;
+        }
+        self.scanning = true;
+        let dirs = self.config.rom_dirs(&self.paths);
+        let db = self.db.clone();
+        let mut lib = Library { games: self.library.games.clone() };
+        let task = cx.background_executor().spawn(async move {
+            let report = lib.scan(&dirs, Some(&db));
+            (lib, report)
+        });
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let (mut lib, report) = task.await;
+            let _ = this.update(cx, |this, cx| {
+                // Keep statistics that changed while the scan was running.
+                let current: HashMap<&str, &GameEntry> =
+                    this.library.games.iter().map(|g| (g.id.as_str(), g)).collect();
+                for g in &mut lib.games {
+                    if let Some(c) = current.get(g.id.as_str()) {
+                        g.play_count = c.play_count;
+                        g.last_played = c.last_played;
+                        g.playtime_secs = c.playtime_secs;
+                        g.favorite = c.favorite;
+                        g.core_override = c.core_override.clone();
+                    }
+                }
+                // Games opened directly (outside the ROM folders) survive scans
+                // because `scan` only prunes inside the scanned folders.
+                this.library = lib;
+                this.scanning = false;
+                this.mark_library_dirty();
+                if announce || report.added > 0 {
+                    this.toast(
+                        format!(
+                            "Library: {} game(s){}{}",
+                            report.total,
+                            if report.added > 0 { format!(", {} new", report.added) } else { String::new() },
+                            if report.removed > 0 { format!(", {} removed", report.removed) } else { String::new() },
+                        ),
+                        ToastKind::Info,
+                    );
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn rescan_cores(&mut self, cx: &mut Context<Self>) {
+        self.cores = CoreManager::scan(&self.paths.cores);
+        self.bios_cache = None;
+        self.toast(format!("{} core(s) found", self.cores.cores.len()), ToastKind::Info);
+        cx.notify();
+    }
+
+    /// Runs ~60 times a second: session events, gamepad events, toasts, saving.
+    fn tick(&mut self, cx: &mut Context<Self>) {
+        let mut changed = false;
+
+        let pad_events: Vec<PadEvent> = self.input.events().try_iter().collect();
+        for ev in pad_events {
+            changed |= self.handle_pad_event(ev, cx);
+        }
+
+        if let Some(g) = &self.game {
+            let events: Vec<Event> = g.session.events.try_iter().collect();
+            for ev in events {
+                self.handle_session_event(ev, cx);
+                changed = true;
+            }
+        }
+
+        let now = Instant::now();
+        let before = self.toasts.len();
+        self.toasts.retain(|t| t.until > now);
+        changed |= before != self.toasts.len();
+
+        if self.config_dirty.is_some_and(|t| t.elapsed() > Duration::from_millis(800)) {
+            self.save_config();
+        }
+        if self.library_dirty.is_some_and(|t| t.elapsed() > Duration::from_secs(2)) {
+            self.save_library();
+        }
+
+        // While a game runs the view redraws every frame anyway.
+        if (changed && self.game.is_none()) || !self.pending_nav.is_empty() {
+            cx.notify();
+        }
+    }
+
+    // --------------------------------------------------------------- toasts
+
+    pub fn toast(&mut self, text: impl Into<String>, kind: ToastKind) {
+        let text = text.into();
+        log::info!("toast: {text}");
+        let secs = if kind == ToastKind::Error { 6 } else { 3 };
+        // Collapse repeats of the same message.
+        self.toasts.retain(|t| t.text != text);
+        self.toasts.push(Toast { text, kind, until: Instant::now() + Duration::from_secs(secs) });
+        if self.toasts.len() > 5 {
+            self.toasts.remove(0);
+        }
+    }
+
+    // ---------------------------------------------------------- persistence
+
+    pub fn mark_config_dirty(&mut self) {
+        self.config_dirty = Some(Instant::now());
+    }
+
+    pub fn mark_library_dirty(&mut self) {
+        self.library_dirty = Some(Instant::now());
+    }
+
+    pub fn save_config(&mut self) {
+        self.config_dirty = None;
+        if let Err(e) = self.config.save(&self.paths.config_file) {
+            log::error!("could not save config: {e:#}");
+        }
+    }
+
+    pub fn save_library(&mut self) {
+        self.library_dirty = None;
+        if let Err(e) = self.library.save(&self.paths.library_file) {
+            log::error!("could not save library: {e:#}");
+        }
+    }
+
+    /// Settings changed in the UI: push them to the input thread / session.
+    pub fn apply_config(&mut self) {
+        self.input.set_config(self.config.input.clone());
+        self.viewport.borrow_mut().scale = self.config.video.scale_mode;
+        if let Some(g) = &self.game {
+            g.session.send(Command::SetFilter(filter_mode(self.config.video.shader)));
+            g.session.send(Command::SetVolume(self.config.audio.volume));
+            g.session.send(Command::SetMuted(self.config.audio.muted));
+        }
+        self.mark_config_dirty();
+    }
+
+    /// Stop the game and write everything to disk (window close / quit).
+    pub fn shutdown(&mut self) {
+        if let Some(mut g) = self.game.take() {
+            g.session.stop();
+            let secs = drain_playtime(&g.session).unwrap_or_else(|| g.started.elapsed().as_secs());
+            if let Some(id) = &g.game_id {
+                self.library.record_playtime(id, secs);
+            }
+        }
+        self.save_config();
+        self.save_library();
+    }
+
+    // ------------------------------------------------------------ launching
+
+    /// Open files from drag-and-drop or the file picker.
+    pub fn open_paths(&mut self, paths: &[PathBuf], window: &mut Window, cx: &mut Context<Self>) {
+        let mut first: Option<String> = None;
+        let mut added = 0;
+        for p in paths {
+            if p.is_dir() {
+                if !self.config.general.rom_dirs.contains(p) {
+                    if self.config.general.rom_dirs.is_empty() {
+                        self.config.general.rom_dirs.push(self.paths.roms.clone());
+                    }
+                    self.config.general.rom_dirs.push(p.clone());
+                    self.mark_config_dirty();
+                }
+                continue;
+            }
+            match self.library.add_file(p, Some(&self.db)) {
+                Some(e) => {
+                    added += 1;
+                    first.get_or_insert(e.id);
+                }
+                None => self.toast(
+                    format!(
+                        "Couldn't recognise \"{}\" as a game for any supported console",
+                        p.file_name().map(|n| n.to_string_lossy()).unwrap_or_default()
+                    ),
+                    ToastKind::Error,
+                ),
+            }
+        }
+        if paths.iter().any(|p| p.is_dir()) {
+            self.toast("Folder added to the library", ToastKind::Success);
+            self.rescan(true, cx);
+        }
+        if added > 0 {
+            self.mark_library_dirty();
+        }
+        // A single file is launched straight away; several are just added.
+        if added == 1 && paths.len() == 1 {
+            if let Some(id) = first {
+                self.launch(&id, None, false, window, cx);
+            }
+        } else if added > 1 {
+            self.toast(format!("Added {added} games"), ToastKind::Success);
+        }
+        cx.notify();
+    }
+
+    pub fn pick_and_open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let mut exts: Vec<&str> = retro_common::system::all_extensions();
+        exts.extend(["zip", "7z"]);
+        exts.sort();
+        exts.dedup();
+        let picked = rfd::FileDialog::new()
+            .set_title("Open a game")
+            .add_filter("Games", &exts)
+            .add_filter("All files", &["*"])
+            .set_directory(self.config.rom_dirs(&self.paths).first().cloned().unwrap_or_default())
+            .pick_files();
+        if let Some(files) = picked {
+            self.open_paths(&files, window, cx);
+        }
+    }
+
+    pub fn pick_rom_folder(&mut self, cx: &mut Context<Self>) {
+        if let Some(dir) = rfd::FileDialog::new().set_title("Add a games folder").pick_folder() {
+            if self.config.general.rom_dirs.is_empty() {
+                self.config.general.rom_dirs.push(self.paths.roms.clone());
+            }
+            if !self.config.general.rom_dirs.contains(&dir) {
+                self.config.general.rom_dirs.push(dir);
+                self.mark_config_dirty();
+                self.rescan(true, cx);
+            }
+        }
+    }
+
+    /// Core that would run `game` (override → preference → table order).
+    pub fn core_for(&self, game: &GameEntry, explicit: Option<&str>) -> Option<String> {
+        if let Some(id) = explicit {
+            return self.cores.find(id).map(|c| c.id.clone());
+        }
+        let preferred = game
+            .core_override
+            .as_deref()
+            .or_else(|| self.config.cores.preferred.get(game.system.slug()).map(|s| s.as_str()));
+        self.cores.pick(game.system, preferred).map(|c| c.id.clone())
+    }
+
+    pub fn alternatives(&self, system: SystemId, except: &str) -> Vec<String> {
+        self.cores.cores_for(system).into_iter().filter(|c| c.id != except).map(|c| c.id.clone()).collect()
+    }
+
+    pub fn core_display_name(&self, id: &str) -> String {
+        self.cores
+            .find(id)
+            .map(|c| c.name.clone())
+            .or_else(|| retro_common::system::CoreDef::find(id).map(|d| d.name.to_string()))
+            .unwrap_or_else(|| id.to_string())
+    }
+
+    /// Start a game. `skip_bios_check` is set when the user chose "launch anyway".
+    pub fn launch(
+        &mut self,
+        game_id: &str,
+        core: Option<&str>,
+        skip_bios_check: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(game) = self.library.get(game_id).cloned() else {
+            self.toast("That game is no longer in the library", ToastKind::Error);
+            return;
+        };
+        if !game.path.exists() {
+            self.toast(format!("File not found: {}", game.path.display()), ToastKind::Error);
+            return;
+        }
+        let Some(mut core_id) = self.core_for(&game, core) else {
+            self.toast(
+                format!(
+                    "No core installed for {}. Run ./scripts/download-cores.sh, then Settings → Cores → Rescan.",
+                    game.system.name()
+                ),
+                ToastKind::Error,
+            );
+            return;
+        };
+        let bios_dir = self.config.bios_dir(&self.paths);
+        if !skip_bios_check {
+            let missing = bios::missing_for(&bios_dir, game.system, &core_id);
+            if !missing.is_empty() {
+                // Only suggest cores that can actually start with what is installed.
+                let alternatives: Vec<String> = self
+                    .alternatives(game.system, &core_id)
+                    .into_iter()
+                    .filter(|alt| bios::missing_for(&bios_dir, game.system, alt).is_empty())
+                    .collect();
+                // The core was picked by default (not by the user for this game
+                // or console): quietly use one that runs without the BIOS. Once
+                // the BIOS is added, the default core is used again.
+                let chosen = core.is_some()
+                    || game.core_override.is_some()
+                    || self.config.cores.preferred.contains_key(game.system.slug());
+                match alternatives.first() {
+                    Some(alt) if !chosen => {
+                        self.toast(
+                            format!(
+                                "No {} BIOS ({}): playing with {} instead of {}.",
+                                game.system.short(),
+                                missing[0].file,
+                                self.core_display_name(alt),
+                                self.core_display_name(&core_id),
+                            ),
+                            ToastKind::Info,
+                        );
+                        core_id = alt.clone();
+                    }
+                    _ => {
+                        self.dialog = Some(Dialog::MissingBios {
+                            game_id: game.id.clone(),
+                            alternatives,
+                            core_id,
+                            files: missing,
+                        });
+                        cx.notify();
+                        return;
+                    }
+                }
+            }
+        }
+
+        // Core hot-swap: one session at a time.
+        self.stop_game(window, cx);
+
+        let Some(installed) = self.cores.find(&core_id) else {
+            return;
+        };
+        let core_path = installed.path.clone();
+        let core_name = installed.name.clone();
+        let (sram_path, save_dir) = self.save_paths(&game);
+        let states_dir = self.paths.states_for(&game.state_key());
+
+        let mut overrides: HashMap<String, String> =
+            retro_core::recommended_options(&core_id, self.config.video.hw_upscale)
+                .into_iter()
+                .map(|(k, v)| (k.to_string(), v))
+                .collect();
+        if let Some(user) = self.config.cores.options.get(&core_id) {
+            overrides.extend(user.iter().map(|(k, v)| (k.clone(), v.clone())));
+        }
+
+        let cfg = SessionConfig {
+            core_path,
+            core_id: core_id.clone(),
+            system_slug: game.system.slug().to_string(),
+            analog_core: retro_core::system_has_analog(game.system),
+            game: Some(GameSource { path: game.path.clone(), archive_entry: game.archive_entry.clone() }),
+            system_dir: bios_dir,
+            save_dir,
+            assets_dir: self.paths.core_assets.clone(),
+            sram_path: Some(sram_path),
+            states_dir: states_dir.clone(),
+            screenshots_dir: self.paths.screenshots.clone(),
+            screenshot_stem: retro_common::paths::sanitize(&game.title),
+            option_overrides: overrides,
+            volume: self.config.audio.volume,
+            muted: self.config.audio.muted,
+            latency_ms: self.config.audio.latency_ms,
+            filter: filter_mode(self.config.video.shader),
+            auto_load_state: self.config.general.auto_load_state,
+            auto_save_state: self.config.general.auto_save_state,
+            input: Some(self.input.clone()),
+            max_frames: None,
+            unthrottled: false,
+            no_audio: false,
+        };
+
+        match Session::start(cfg) {
+            Ok(session) => {
+                {
+                    let mut vp = self.viewport.borrow_mut();
+                    vp.clear();
+                    vp.stats = Some(session.stats.clone());
+                    vp.scale = self.config.video.scale_mode;
+                }
+                self.library.record_start(&game.id);
+                self.mark_library_dirty();
+                let entered_fullscreen = self.config.video.start_fullscreen && !window.is_fullscreen();
+                if entered_fullscreen {
+                    window.toggle_fullscreen();
+                }
+                window.set_window_title(&format!("{} — RetroHub", game.title));
+                self.game = Some(RunningGame {
+                    session,
+                    game_id: Some(game.id.clone()),
+                    title: game.title.clone(),
+                    system: game.system,
+                    core_id,
+                    core_name,
+                    states_dir,
+                    info: None,
+                    options: Vec::new(),
+                    menu_open: false,
+                    page: PausePage::Main,
+                    index: 0,
+                    slot: 1,
+                    fast_forward: false,
+                    started: Instant::now(),
+                    entered_fullscreen,
+                    pad_held: HashSet::new(),
+                });
+                self.dialog = None;
+                self.screen = Screen::Library;
+                self.selected = Some(game.id);
+                self.input.release_all_keys();
+                window.focus(&self.focus, cx);
+            }
+            Err(e) => self.toast(format!("Could not start the game: {e:#}"), ToastKind::Error),
+        }
+        cx.notify();
+    }
+
+    /// SRAM file and the core's save directory for a game.
+    fn save_paths(&self, game: &GameEntry) -> (PathBuf, PathBuf) {
+        let stem = retro_common::paths::stem(&game.path);
+        let fallback = self.paths.saves.join(game.system.slug());
+        let dir = if self.config.general.saves_next_to_rom {
+            game.path
+                .parent()
+                .map(|p| p.join("saves"))
+                .filter(|d| std::fs::create_dir_all(d).is_ok() && is_writable(d))
+                .unwrap_or(fallback)
+        } else {
+            fallback
+        };
+        let _ = std::fs::create_dir_all(&dir);
+        (dir.join(format!("{stem}.srm")), dir)
+    }
+
+    /// Stop the running game (if any) and return to the library.
+    pub fn stop_game(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(mut g) = self.game.take() else {
+            return;
+        };
+        g.session.stop();
+        let mut secs = g.started.elapsed().as_secs();
+        for ev in g.session.events.try_iter() {
+            match ev {
+                Event::Stopped { playtime_secs, error } => {
+                    secs = playtime_secs;
+                    if let Some(e) = error {
+                        self.toast(e, ToastKind::Error);
+                    }
+                }
+                Event::Error(e) => self.toast(e, ToastKind::Error),
+                _ => {}
+            }
+        }
+        self.finish_game(g, secs, window, cx);
+    }
+
+    pub fn finish_game(&mut self, g: RunningGame, secs: u64, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(id) = &g.game_id {
+            self.library.record_playtime(id, secs);
+            self.mark_library_dirty();
+        }
+        self.viewport.borrow_mut().clear();
+        self.input.release_all_keys();
+        if g.entered_fullscreen && window.is_fullscreen() {
+            window.toggle_fullscreen();
+        }
+        window.set_window_title("RetroHub");
+        window.focus(&self.focus, cx);
+        cx.notify();
+    }
+
+    fn handle_session_event(&mut self, ev: Event, cx: &mut Context<Self>) {
+        match ev {
+            Event::Started(info) => {
+                if let Some(g) = &mut self.game {
+                    g.info = Some(info);
+                }
+            }
+            Event::Message(m) => self.toast(m, ToastKind::Info),
+            Event::Error(m) => self.toast(m, ToastKind::Error),
+            Event::StateSaved(slot) => self.toast(format!("Saved to slot {slot}"), ToastKind::Success),
+            Event::StateLoaded(slot) => self.toast(format!("Loaded slot {slot}"), ToastKind::Success),
+            Event::Screenshot(p) => self.toast(
+                format!("Screenshot saved: {}", p.file_name().map(|n| n.to_string_lossy()).unwrap_or_default()),
+                ToastKind::Success,
+            ),
+            Event::Options(opts) => {
+                if let Some(g) = &mut self.game {
+                    g.options = opts;
+                }
+            }
+            Event::Stopped { playtime_secs, error } => {
+                // The session ended on its own (core shutdown or crash).
+                let Some(g) = self.game.take() else { return };
+                let game_id = g.game_id.clone();
+                let system = g.system;
+                let core_id = g.core_id.clone();
+                // Window-dependent cleanup happens in the next render.
+                self.pending_finish = Some((g, playtime_secs));
+                cx.notify();
+                if let Some(e) = error {
+                    match game_id {
+                        Some(id) => {
+                            let alternatives = self.alternatives(system, &core_id);
+                            self.dialog = Some(Dialog::CoreFailed { game_id: id, message: e, alternatives });
+                        }
+                        None => self.toast(e, ToastKind::Error),
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn drain_playtime(session: &Session) -> Option<u64> {
+    session.events.try_iter().find_map(|ev| match ev {
+        Event::Stopped { playtime_secs, .. } => Some(playtime_secs),
+        _ => None,
+    })
+}
+
+fn is_writable(dir: &Path) -> bool {
+    let probe = dir.join(".retrohub-write-test");
+    let ok = std::fs::write(&probe, b"").is_ok();
+    let _ = std::fs::remove_file(&probe);
+    ok
+}
+
+pub fn filter_mode(s: ShaderMode) -> FilterMode {
+    match s {
+        ShaderMode::Sharp => FilterMode::Sharp,
+        ShaderMode::Smooth => FilterMode::Smooth,
+        ShaderMode::CrtEasymode => FilterMode::CrtEasymode,
+        ShaderMode::Scanlines => FilterMode::Scanlines,
+    }
+}
+
+/// Shift+digit arrives as the shifted symbol on US layouts ("!" for 1).
+pub fn shifted_digit(key: &str) -> Option<u8> {
+    let d = match key {
+        "!" | "1" => 1,
+        "@" | "2" => 2,
+        "#" | "3" => 3,
+        "$" | "4" => 4,
+        "%" | "5" => 5,
+        "^" | "6" => 6,
+        "&" | "7" => 7,
+        "*" | "8" => 8,
+        "(" | "9" => 9,
+        ")" | "0" => 10,
+        _ => return None,
+    };
+    Some(d)
+}
+
+pub fn hotkey(s: &str) -> Hotkey {
+    Hotkey::parse(s).unwrap_or_default()
+}

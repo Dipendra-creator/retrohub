@@ -1,0 +1,24 @@
+[package]
+name = "retro-core"
+description = "RetroHub libretro FFI wrapper, core manager, emulator session thread, OpenGL HW render bridge"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+thiserror.workspace = true
+log.workspace = true
+env_logger.workspace = true
+libloading.workspace = true
+libc.workspace = true
+parking_lot.workspace = true
+crossbeam-channel.workspace = true
+spin_sleep.workspace = true
+retro-common.workspace = true
+retro-video.workspace = true
+retro-audio.workspace = true
+retro-input.workspace = true
+
+[build-dependencies]
+cc.workspace = true

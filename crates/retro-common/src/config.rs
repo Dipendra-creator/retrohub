@@ -1,0 +1,452 @@
+//! Persisted user configuration (`config.toml`).
+
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+/// The libretro RetroPad. Discriminants match `RETRO_DEVICE_ID_JOYPAD_*`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RetroButton {
+    B = 0,
+    Y = 1,
+    Select = 2,
+    Start = 3,
+    Up = 4,
+    Down = 5,
+    Left = 6,
+    Right = 7,
+    A = 8,
+    X = 9,
+    L = 10,
+    R = 11,
+    L2 = 12,
+    R2 = 13,
+    L3 = 14,
+    R3 = 15,
+}
+
+impl RetroButton {
+    pub const ALL: [RetroButton; 16] = [
+        RetroButton::Up,
+        RetroButton::Down,
+        RetroButton::Left,
+        RetroButton::Right,
+        RetroButton::A,
+        RetroButton::B,
+        RetroButton::X,
+        RetroButton::Y,
+        RetroButton::L,
+        RetroButton::R,
+        RetroButton::L2,
+        RetroButton::R2,
+        RetroButton::L3,
+        RetroButton::R3,
+        RetroButton::Start,
+        RetroButton::Select,
+    ];
+
+    pub fn id(self) -> u32 {
+        self as u32
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            RetroButton::B => "B (bottom)",
+            RetroButton::Y => "Y (left)",
+            RetroButton::Select => "Select",
+            RetroButton::Start => "Start",
+            RetroButton::Up => "D-Pad Up",
+            RetroButton::Down => "D-Pad Down",
+            RetroButton::Left => "D-Pad Left",
+            RetroButton::Right => "D-Pad Right",
+            RetroButton::A => "A (right)",
+            RetroButton::X => "X (top)",
+            RetroButton::L => "L1",
+            RetroButton::R => "R1",
+            RetroButton::L2 => "L2",
+            RetroButton::R2 => "R2",
+            RetroButton::L3 => "L3",
+            RetroButton::R3 => "R3",
+        }
+    }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            RetroButton::B => "b",
+            RetroButton::Y => "y",
+            RetroButton::Select => "select",
+            RetroButton::Start => "start",
+            RetroButton::Up => "up",
+            RetroButton::Down => "down",
+            RetroButton::Left => "left",
+            RetroButton::Right => "right",
+            RetroButton::A => "a",
+            RetroButton::X => "x",
+            RetroButton::L => "l",
+            RetroButton::R => "r",
+            RetroButton::L2 => "l2",
+            RetroButton::R2 => "r2",
+            RetroButton::L3 => "l3",
+            RetroButton::R3 => "r3",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|b| b.key() == key)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ScaleMode {
+    /// Largest whole-number multiple that fits, aspect-correct.
+    Integer,
+    /// Fill as much as possible while keeping the core's aspect ratio.
+    #[default]
+    Aspect,
+    /// Fill the whole viewport.
+    Stretch,
+}
+
+impl ScaleMode {
+    pub const ALL: [ScaleMode; 3] = [ScaleMode::Integer, ScaleMode::Aspect, ScaleMode::Stretch];
+    pub fn label(self) -> &'static str {
+        match self {
+            ScaleMode::Integer => "Integer",
+            ScaleMode::Aspect => "Aspect-correct",
+            ScaleMode::Stretch => "Stretch",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum ShaderMode {
+    /// Nearest-neighbour pre-scale + bilinear ("sharp bilinear").
+    #[default]
+    Sharp,
+    /// Plain bilinear filtering.
+    Smooth,
+    /// CRT emulation modelled on crt-easymode (scanlines, mask, glow).
+    CrtEasymode,
+    /// Simple dark scanlines.
+    Scanlines,
+}
+
+impl ShaderMode {
+    pub const ALL: [ShaderMode; 4] =
+        [ShaderMode::Sharp, ShaderMode::Smooth, ShaderMode::CrtEasymode, ShaderMode::Scanlines];
+    pub fn label(self) -> &'static str {
+        match self {
+            ShaderMode::Sharp => "Sharp pixels",
+            ShaderMode::Smooth => "Smooth (bilinear)",
+            ShaderMode::CrtEasymode => "CRT (crt-easymode)",
+            ShaderMode::Scanlines => "Scanlines",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GeneralConfig {
+    /// Folders scanned for games.
+    pub rom_dirs: Vec<PathBuf>,
+    /// Override for the BIOS ("system") folder.
+    pub bios_dir: Option<PathBuf>,
+    /// Write `.srm` files into a `saves/` folder next to each ROM.
+    pub saves_next_to_rom: bool,
+    /// Save an automatic state when leaving a game.
+    pub auto_save_state: bool,
+    /// Restore the automatic state when starting a game.
+    pub auto_load_state: bool,
+    /// The first-launch BIOS report has been shown.
+    pub bios_report_shown: bool,
+    /// Pause emulation when the window loses focus.
+    pub pause_on_focus_loss: bool,
+}
+
+impl Default for GeneralConfig {
+    fn default() -> Self {
+        Self {
+            rom_dirs: Vec::new(),
+            bios_dir: None,
+            saves_next_to_rom: true,
+            auto_save_state: true,
+            auto_load_state: false,
+            bios_report_shown: false,
+            pause_on_focus_loss: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VideoConfig {
+    pub scale_mode: ScaleMode,
+    pub shader: ShaderMode,
+    pub show_fps: bool,
+    pub start_fullscreen: bool,
+    /// Internal resolution multiplier offered to HW cores that support it (1-4).
+    pub hw_upscale: u32,
+}
+
+impl Default for VideoConfig {
+    fn default() -> Self {
+        Self {
+            scale_mode: ScaleMode::Aspect,
+            shader: ShaderMode::Sharp,
+            show_fps: false,
+            start_fullscreen: false,
+            hw_upscale: 1,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AudioConfig {
+    /// 0.0 ..= 1.0
+    pub volume: f32,
+    pub muted: bool,
+    /// Target output latency in milliseconds.
+    pub latency_ms: u32,
+}
+
+impl Default for AudioConfig {
+    fn default() -> Self {
+        Self { volume: 0.8, muted: false, latency_ms: 64 }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WindowConfig {
+    pub width: f32,
+    pub height: f32,
+    pub x: Option<f32>,
+    pub y: Option<f32>,
+}
+
+impl Default for WindowConfig {
+    fn default() -> Self {
+        Self { width: 1280.0, height: 720.0, x: None, y: None }
+    }
+}
+
+/// RetroPad button → key / gamepad button name.
+pub type ButtonMap = BTreeMap<String, String>;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct InputConfig {
+    /// RetroPad button → GPUI key name (`"z"`, `"enter"`, `"up"`, ...). Player 1.
+    pub keyboard: ButtonMap,
+    /// Gamepad mapping profiles: `"default"` plus optional per-system / per-core
+    /// overrides keyed by system slug or core id. Values are gilrs button names
+    /// (`"South"`, `"East"`, `"LeftTrigger"`, `"DPadUp"`, ...).
+    pub gamepad: BTreeMap<String, ButtonMap>,
+    /// Stick dead-zone (0.0 ..= 0.9).
+    pub deadzone: f32,
+    /// Use the left stick as a D-pad for cores without analog support.
+    pub stick_as_dpad: bool,
+}
+
+impl InputConfig {
+    pub fn default_keyboard() -> ButtonMap {
+        [
+            ("up", "up"),
+            ("down", "down"),
+            ("left", "left"),
+            ("right", "right"),
+            ("b", "z"),
+            ("a", "x"),
+            ("y", "a"),
+            ("x", "s"),
+            ("l", "q"),
+            ("r", "w"),
+            ("l2", "e"),
+            ("r2", "r"),
+            ("l3", "c"),
+            ("r3", "v"),
+            ("start", "enter"),
+            ("select", "rshift"),
+        ]
+        .into_iter()
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .collect()
+    }
+
+    /// Standard layout: the RetroPad uses SNES naming, gilrs uses positions.
+    pub fn default_gamepad() -> ButtonMap {
+        [
+            ("up", "DPadUp"),
+            ("down", "DPadDown"),
+            ("left", "DPadLeft"),
+            ("right", "DPadRight"),
+            ("b", "South"),
+            ("a", "East"),
+            ("y", "West"),
+            ("x", "North"),
+            ("l", "LeftTrigger"),
+            ("r", "RightTrigger"),
+            ("l2", "LeftTrigger2"),
+            ("r2", "RightTrigger2"),
+            ("l3", "LeftThumb"),
+            ("r3", "RightThumb"),
+            ("start", "Start"),
+            ("select", "Select"),
+        ]
+        .into_iter()
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .collect()
+    }
+
+    /// Mapping profile for a core / system, falling back to `"default"`.
+    pub fn gamepad_profile(&self, core_id: &str, system_slug: &str) -> ButtonMap {
+        self.gamepad
+            .get(core_id)
+            .or_else(|| self.gamepad.get(system_slug))
+            .or_else(|| self.gamepad.get("default"))
+            .cloned()
+            .unwrap_or_else(Self::default_gamepad)
+    }
+}
+
+impl Default for InputConfig {
+    fn default() -> Self {
+        let mut gamepad = BTreeMap::new();
+        gamepad.insert("default".to_string(), Self::default_gamepad());
+        Self { keyboard: Self::default_keyboard(), gamepad, deadzone: 0.2, stick_as_dpad: true }
+    }
+}
+
+/// Global hotkeys, written GPUI-style (`"shift-r"`, `"f11"`).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HotkeyConfig {
+    pub fullscreen: String,
+    pub pause_menu: String,
+    /// Second key for the pause menu (Esc can be taken by other software).
+    pub menu_alt: String,
+    pub save_state: String,
+    pub load_state: String,
+    /// Modifier used with the digits 1..9 to pick a save slot.
+    pub slot_modifier: String,
+    pub reset: String,
+    pub fast_forward: String,
+    pub screenshot: String,
+    pub toggle_fps: String,
+    pub mute: String,
+}
+
+impl Default for HotkeyConfig {
+    fn default() -> Self {
+        Self {
+            fullscreen: "f11".into(),
+            pause_menu: "escape".into(),
+            menu_alt: "f1".into(),
+            save_state: "f5".into(),
+            load_state: "f7".into(),
+            slot_modifier: "shift".into(),
+            reset: "shift-r".into(),
+            fast_forward: "shift-f".into(),
+            screenshot: "shift-s".into(),
+            toggle_fps: "f3".into(),
+            mute: "f9".into(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct CoresConfig {
+    /// System slug → preferred core id.
+    pub preferred: BTreeMap<String, String>,
+    /// Core id → option key → value. Overrides the core's defaults.
+    pub options: BTreeMap<String, BTreeMap<String, String>>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Config {
+    pub general: GeneralConfig,
+    pub video: VideoConfig,
+    pub audio: AudioConfig,
+    pub window: WindowConfig,
+    pub input: InputConfig,
+    pub hotkeys: HotkeyConfig,
+    pub cores: CoresConfig,
+}
+
+impl Config {
+    /// Load `path`, falling back to defaults when missing or unreadable.
+    pub fn load(path: &Path) -> Self {
+        match std::fs::read_to_string(path) {
+            Ok(text) => match toml::from_str::<Config>(&text) {
+                Ok(cfg) => cfg,
+                Err(e) => {
+                    log::warn!("config {} is invalid ({e}); using defaults", path.display());
+                    let backup = path.with_extension("toml.bad");
+                    let _ = std::fs::copy(path, backup);
+                    Config::default()
+                }
+            },
+            Err(_) => Config::default(),
+        }
+    }
+
+    /// Atomically write the config.
+    pub fn save(&self, path: &Path) -> anyhow::Result<()> {
+        let text = toml::to_string_pretty(self)?;
+        write_atomic(path, text.as_bytes())
+    }
+
+    /// The BIOS / system directory to hand to cores.
+    pub fn bios_dir(&self, paths: &crate::AppPaths) -> PathBuf {
+        self.general.bios_dir.clone().unwrap_or_else(|| paths.bios.clone())
+    }
+
+    /// Effective ROM folders (configured ones, or the default `roms/`).
+    pub fn rom_dirs(&self, paths: &crate::AppPaths) -> Vec<PathBuf> {
+        if self.general.rom_dirs.is_empty() {
+            vec![paths.roms.clone()]
+        } else {
+            self.general.rom_dirs.clone()
+        }
+    }
+}
+
+/// Write via a temporary file + rename so a crash never leaves half a file.
+pub fn write_atomic(path: &Path, data: &[u8]) -> anyhow::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let tmp = path.with_extension(format!("{}.tmp", path.extension().and_then(|e| e.to_str()).unwrap_or("")));
+    std::fs::write(&tmp, data)?;
+    std::fs::rename(&tmp, path)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn roundtrip() {
+        let mut c = Config::default();
+        c.cores.preferred.insert("psx".into(), "pcsx_rearmed".into());
+        let s = toml::to_string_pretty(&c).unwrap();
+        let back: Config = toml::from_str(&s).unwrap();
+        assert_eq!(back.cores.preferred["psx"], "pcsx_rearmed");
+        assert_eq!(back.input.keyboard["start"], "enter");
+    }
+
+    #[test]
+    fn partial_config_uses_defaults() {
+        let c: Config = toml::from_str("[audio]\nvolume = 0.5\n").unwrap();
+        assert_eq!(c.audio.volume, 0.5);
+        assert_eq!(c.audio.latency_ms, 64);
+        assert_eq!(c.window.width, 1280.0);
+    }
+}

@@ -1,0 +1,65 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/retro-common",
+    "crates/retro-core",
+    "crates/retro-input",
+    "crates/retro-audio",
+    "crates/retro-video",
+    "crates/retro-app",
+]
+default-members = ["crates/retro-app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+authors = ["RetroHub contributors"]
+rust-version = "1.85"
+
+[workspace.dependencies]
+retro-common = { path = "crates/retro-common" }
+retro-core = { path = "crates/retro-core" }
+retro-input = { path = "crates/retro-input" }
+retro-audio = { path = "crates/retro-audio" }
+retro-video = { path = "crates/retro-video" }
+
+anyhow = "1"
+thiserror = "2"
+log = "0.4"
+env_logger = "0.11"
+parking_lot = "0.12"
+crossbeam-channel = "0.5"
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+dirs = "6"
+sha1 = "0.10"
+crc32fast = "1.4"
+zip = { version = "2", default-features = false, features = ["deflate", "deflate64", "bzip2", "lzma"] }
+sevenz-rust = "0.6"
+libloading = "0.8"
+libc = "0.2"
+gilrs = "0.11"
+cpal = "0.18"
+rubato = "5"
+audioadapter-buffers = "5.1"
+spin_sleep = "1"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+smallvec = "1"
+rfd = "0.18"
+gpui-kit = "=0.8.0"
+cc = "1"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+debug = false
+strip = "symbols"
+panic = "unwind"

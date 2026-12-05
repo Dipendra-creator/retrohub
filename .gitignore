@@ -1,0 +1,18 @@
+# Build output
+/target/
+/dist/
+
+# macOS
+.DS_Store
+
+# Never commit games, firmware or downloaded cores.
+*.dylib
+*.zip
+*.7z
+roms/
+bios/
+cores/
+
+# Local environment
+.env
+*.log

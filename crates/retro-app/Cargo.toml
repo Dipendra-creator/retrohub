@@ -1,0 +1,26 @@
+[package]
+name = "retro-app"
+description = "RetroHub desktop app (GPUI)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "retrohub"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+log.workspace = true
+env_logger.workspace = true
+parking_lot.workspace = true
+crossbeam-channel.workspace = true
+image.workspace = true
+smallvec.workspace = true
+rfd.workspace = true
+gpui-kit.workspace = true
+retro-common.workspace = true
+retro-core.workspace = true
+retro-input.workspace = true
+retro-audio.workspace = true
+retro-video.workspace = true

@@ -1,0 +1,15 @@
+[package]
+name = "retro-input"
+description = "RetroHub input: gilrs gamepads, keyboard state, RetroPad mapping, hotkeys"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+log.workspace = true
+gilrs.workspace = true
+parking_lot.workspace = true
+crossbeam-channel.workspace = true
+serde.workspace = true
+retro-common.workspace = true

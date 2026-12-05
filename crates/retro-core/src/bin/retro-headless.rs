@@ -122,7 +122,7 @@ fn main() -> Result<()> {
             let (id, opt) = a.split_once('=').map_or((a.as_str(), None), |(i, o)| (i, Some(o)));
             let m = pack.mods.iter().find(|m| m.id == id).with_context(|| format!("no mod {id} in {}", pack.id))?;
             match (m.kind, opt) {
-                (ModKind::Toggle, _) => {
+                (ModKind::Toggle | ModKind::Combos, _) => {
                     state.on.insert(m.id.clone());
                 }
                 (ModKind::Action, _) => once.extend(m.set.iter().copied()),

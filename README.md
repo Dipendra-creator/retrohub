@@ -73,8 +73,8 @@ all adjustable. Copy a whole look to the clipboard and share it.
 <img src="docs/media/icons/mods.svg" width="44" alt=""><br>
 <b>Mods menu</b><br>
 Games with a mod pack get a <b>Mods</b> menu (F2): infinite lives, power-ups, level warps and
-more, with live values read from the game. A <i>Super Mario Bros.</i> pack ships built in, and
-packs are plain TOML files you can write yourself.
+more, with live values read from the game. Packs for <i>Super Mario Bros.</i> and <i>Tekken 3</i>
+(one key per combo) ship built in, and packs are plain TOML files you can write yourself.
 </td>
 <td valign="top">
 <img src="docs/media/icons/saves.svg" width="44" alt=""><br>
@@ -416,6 +416,11 @@ The built-in *Super Mario Bros.* pack (NES, tested with FCEUmm) has infinite liv
 forever, no damage, fly (hold A), power-up (Small / Super / Fire), infinite time, clear enemies,
 next coin gives a 1-up, and warp to any level from 1-1 to 8-4. It works with your own dump of
 the game, which RetroHub doesn't include.
+
+The *Tekken 3* pack (PlayStation) has **Combo assign**: with it on, the keys
+**E R T Y U I O P D F G H J K L V B N M** each play a whole combo for the fighter you are using
+(ten fighters so far), weakest to strongest, and turn around when you switch sides. They were found and checked in
+the game: every hit after the first lands even while the opponent blocks.
 
 Mods write bytes into the console's RAM, like cheat devices do, and ROM files are never changed.
 They last until you switch them off or quit the game. To add mods for another game, put a

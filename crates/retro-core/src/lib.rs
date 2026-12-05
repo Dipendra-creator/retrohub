@@ -7,6 +7,7 @@
 //! * [`session`]  – the emulator thread
 //! * [`manager`]  – installed-core discovery
 //! * [`builtin`]  – Brambleland, the game built into RetroHub, as a core
+//! * [`lab`]      – a core run frame by frame, for research tools
 
 pub mod builtin;
 pub mod callbacks;
@@ -15,6 +16,7 @@ pub mod ffi;
 pub mod gl;
 pub mod guard;
 pub mod keyboard;
+pub mod lab;
 pub mod manager;
 pub mod options;
 pub mod session;

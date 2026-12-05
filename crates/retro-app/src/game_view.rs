@@ -379,14 +379,14 @@ impl RetroHub {
             }
             let selected = i == index;
             let on = match m.kind {
-                ModKind::Toggle => g.mod_state.on.contains(&m.id),
+                ModKind::Toggle | ModKind::Combos => g.mod_state.on.contains(&m.id),
                 _ => false,
             };
             let picked = g.mod_state.picked.get(&m.id).copied();
             let pending = g.mod_pending.get(&m.id).copied().or(picked).unwrap_or(0);
 
             let control: AnyElement = match m.kind {
-                ModKind::Toggle => toggle(
+                ModKind::Toggle | ModKind::Combos => toggle(
                     ("mod-toggle", i),
                     on,
                     cx.listener(move |this, _, _, cx| {
@@ -507,6 +507,7 @@ impl RetroHub {
             let tag = match m.kind {
                 ModKind::Toggle if m.hold.is_some() => Some("HOLD"),
                 ModKind::Action => Some("ONCE"),
+                ModKind::Combos => Some("KEYS"),
                 _ => None,
             };
             list = list.child(
@@ -554,6 +555,10 @@ impl RetroHub {
                     )
                     .child(control),
             );
+        }
+
+        if let Some(set) = &pack.combos {
+            list = list.child(combo_keys(set, pack.combos_on(&g.mod_state), set.read(pack.combo_values(&watch)).0));
         }
 
         let title = div()
@@ -684,4 +689,81 @@ fn ago(t: SystemTime) -> String {
         3600..=86_399 => format!("{} h ago", secs / 3600),
         _ => format!("{} d ago", secs / 86_400),
     }
+}
+
+/// The mods page's list of combo keys for the fighter player 1 is using.
+fn combo_keys(set: &retro_common::combos::ComboSet, on: bool, fighter_id: Option<u8>) -> Div {
+    let fighter = set.fighter(fighter_id);
+    let heading = match fighter {
+        Some(f) => format!("COMBO KEYS · {}", f.name.to_uppercase()),
+        None => "COMBO KEYS".to_string(),
+    };
+    let mut out = div().flex().flex_col().gap(px(2.)).child(
+        div().pt(px(12.)).pb_1().px_3().text_xs().font_weight(FontWeight::BOLD).text_color(c(ACCENT)).child(heading),
+    );
+    let note = |text: &str| div().px_3().py_1().text_xs().text_color(c(TEXT_FAINT)).child(text.to_string());
+    let Some(fighter) = fighter else {
+        return out.child(note("Start a fight: the keys follow the fighter player 1 is using."));
+    };
+    if !fighter.note.is_empty() {
+        out = out.child(note(&fighter.note));
+    }
+    if !on && !fighter.moves.is_empty() {
+        out = out.child(note("Turn on Combo assign, then press a key during a fight."));
+    }
+    for (key, m) in set.keys.iter().zip(&fighter.moves) {
+        let hits = match m.hits {
+            0 => String::new(),
+            1 => "1 hit".to_string(),
+            h => format!("{h} hits"),
+        };
+        let stats = match m.damage {
+            0 => hits,
+            d if hits.is_empty() => format!("{d} dmg"),
+            d => format!("{hits} · {d} dmg"),
+        };
+        out = out.child(
+            div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .px_3()
+                .py(px(5.))
+                .when(!on, |d| d.opacity(0.55))
+                .child(
+                    div()
+                        .flex_none()
+                        .w(px(26.))
+                        .h(px(24.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(5.))
+                        .bg(c(PANEL_2))
+                        .border_1()
+                        .border_color(c(BORDER))
+                        .text_xs()
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(c(if on { ACCENT_HOVER } else { TEXT_DIM }))
+                        .child(key.to_uppercase()),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .flex()
+                        .flex_col()
+                        .child(div().text_sm().truncate().child(m.name.clone()))
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(c(TEXT_FAINT))
+                                .truncate()
+                                .child(retro_common::combos::display(&m.input)),
+                        ),
+                )
+                .child(div().flex_none().text_xs().text_color(c(TEXT_DIM)).child(stats)),
+        );
+    }
+    out
 }

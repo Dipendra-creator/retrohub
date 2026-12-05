@@ -7,13 +7,16 @@
 //!   optionally only while a button is held (`hold = "a"`);
 //! - `action`: written once when chosen;
 //! - `choice`: one of several options, written once when picked, or every
-//!   frame when `freeze = true`.
+//!   frame when `freeze = true`;
+//! - `combos`: while on, the keys of the pack's `[combos]` section play whole
+//!   combos (see [`crate::combos`]).
 //!
 //! Addresses are offsets into the core's system RAM
 //! (`RETRO_MEMORY_SYSTEM_RAM`); on the NES that is CPU address `$0000-$07FF`.
 //! Packs ship with RetroHub (`assets/mods/`) and users can add their own in
 //! the `mods/` folder of the data directory.
 
+use crate::combos::ComboSet;
 use crate::config::RetroButton;
 use crate::system::SystemId;
 use serde::Deserialize;
@@ -21,8 +24,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 /// Mod packs built into RetroHub.
-const BUILTIN: &[(&str, &str)] =
-    &[("super-mario-bros.toml", include_str!("../../../assets/mods/super-mario-bros.toml"))];
+const BUILTIN: &[(&str, &str)] = &[
+    ("super-mario-bros.toml", include_str!("../../../assets/mods/super-mario-bros.toml")),
+    ("tekken-3.toml", include_str!("../../../assets/mods/tekken-3.toml")),
+];
 
 /// One byte written into system RAM.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -46,6 +51,8 @@ pub enum ModKind {
     Toggle,
     Action,
     Choice,
+    /// On / off switch for the pack's combo keys.
+    Combos,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -126,6 +133,9 @@ pub struct ModPack {
     pub watches: Vec<Watch>,
     #[serde(default, rename = "mods")]
     pub mods: Vec<ModDef>,
+    /// Keys that play whole combos (fighting games).
+    #[serde(default)]
+    pub combos: Option<ComboSet>,
 }
 
 impl ModPack {
@@ -146,8 +156,14 @@ impl ModPack {
                 ModKind::Toggle | ModKind::Action if m.set.is_empty() => {
                     anyhow::bail!("{:?} has nothing to write (set = [...])", m.id)
                 }
+                ModKind::Combos if self.combos.is_none() => {
+                    anyhow::bail!("{:?} switches combo keys, but the pack has no [combos]", m.id)
+                }
                 _ => {}
             }
+        }
+        if let Some(c) = &self.combos {
+            c.validate()?;
         }
         Ok(())
     }
@@ -169,6 +185,26 @@ impl ModPack {
     /// Every address the watches read, in order.
     pub fn watch_addrs(&self) -> Vec<u32> {
         self.watches.iter().flat_map(|w| w.addrs.iter().copied()).collect()
+    }
+
+    /// What the app asks the emulator to read every frame: the watches, then
+    /// the combo keys' character and facing bytes.
+    pub fn live_addrs(&self) -> Vec<u32> {
+        let mut v = self.watch_addrs();
+        if let Some(c) = &self.combos {
+            v.extend(c.watch_addrs());
+        }
+        v
+    }
+
+    /// The combo keys' part of values read at [`Self::live_addrs`].
+    pub fn combo_values<'a>(&self, values: &'a [u8]) -> &'a [u8] {
+        values.get(self.watch_addrs().len()..).unwrap_or(&[])
+    }
+
+    /// Is the combo-keys mod on?
+    pub fn combos_on(&self, state: &ModState) -> bool {
+        self.combos.is_some() && self.mods.iter().any(|m| m.kind == ModKind::Combos && state.on.contains(&m.id))
     }
 
     /// Format the watches from values read at [`Self::watch_addrs`].
@@ -300,6 +336,45 @@ mod tests {
             }
         }
         assert!(smb.watch_addrs().iter().all(|a| *a < 0x800));
+    }
+
+    #[test]
+    fn tekken_pack_has_combo_keys() {
+        let packs = load_packs(Path::new("/nonexistent"));
+        let t3 = pack_for(&packs, SystemId::Psx, "Tekken 3 OT Golden Leon", Some(0xa41f_b9e4)).expect("Tekken 3 pack");
+        assert!(pack_for(&packs, SystemId::Psx, "Tekken 3 OT Golden Leon (Hack)", None).is_some());
+        // Other releases keep their fighters elsewhere in RAM, so they don't match.
+        assert!(pack_for(&packs, SystemId::Psx, "Tekken 3", None).is_none());
+        let set = t3.combos.as_ref().expect("combo keys");
+        let keys: Vec<&str> = set.keys.iter().map(String::as_str).collect();
+        assert_eq!(keys, "e r t y u i o p d f g h j k l v b n m".split(' ').collect::<Vec<_>>());
+        assert!(t3.mods.iter().any(|m| m.kind == ModKind::Combos));
+        // Every fighter of the game (ids 0-20) has an entry. One without a move for
+        // every key has a note saying why (shown when such a key is pressed).
+        for id in 0..=20u8 {
+            let f = set.fighter(Some(id)).unwrap_or_else(|| panic!("fighter {id}"));
+            if f.moves.len() < keys.len() {
+                assert!(!f.note.is_empty(), "{} needs a note", f.name);
+            }
+            for m in &f.moves {
+                assert!(m.hits >= 1 && m.damage > 0, "{} {}", f.name, m.name);
+                assert!(!set.frames(&m.input, true).unwrap().is_empty());
+            }
+        }
+        // Fighters with a full set play a true combo (2+ hits) on every key.
+        let full: Vec<_> = set.fighters.iter().filter(|f| f.moves.len() == keys.len()).collect();
+        assert!(full.len() >= 10);
+        for f in full {
+            assert!(f.moves.iter().all(|m| m.hits >= 2), "{}", f.name);
+        }
+        // The values it reads are in the PlayStation's 2 MB of RAM.
+        assert!(t3.live_addrs().iter().all(|a| *a < 0x20_0000));
+        // Combo keys start off, and turning them on is what makes them play.
+        let mut st = ModState::default();
+        assert!(!t3.combos_on(&st));
+        st.on.insert("combos".into());
+        assert!(t3.combos_on(&st));
+        assert!(st.freezes(t3).is_empty());
     }
 
     #[test]

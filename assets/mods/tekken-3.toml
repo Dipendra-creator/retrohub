@@ -1,0 +1,361 @@
+# Tekken 3: combo keys.
+#
+# Every combo here was found and checked in the game itself (RetroHub's retro-lab
+# runs the game frame by frame): it starts at close range, and each hit lands
+# while the opponent blocks, standing and crouching, from the moment the first
+# hit connects. `hits` and `damage` are what the game measured against Jin.
+# The waits (w5 = 5 frames) are set to the middle of the range that works.
+#
+# Addresses are for this dump, which is built on the Japanese release; other
+# releases keep their fighters elsewhere in RAM.
+
+id = "tekken3"
+name = "Tekken 3"
+system = "psx"
+crc32 = ["a41fb9e4"]
+titles = ["Tekken 3 OT Golden Leon"]
+author = "RetroHub"
+notes = "Combo keys play a whole combo for the fighter player 1 is using. Start them up close; they turn around by themselves when you are on the right."
+
+[[watch]]
+label = "Player 1"
+addrs = [0xAA6D8]
+labels = ["Paul", "Law", "Lei", "King", "Yoshimitsu", "Nina", "Hwoarang", "Xiaoyu", "Eddy", "Jin", "Julia", "Kuma / Panda", "Bryan", "Heihachi", "Ogre", "Mokujin", "Gun Jack", "Gon", "Anna", "Dr. B", "True Ogre"]
+
+[[watch]]
+label = "Side"
+addrs = [0xAA786]
+labels = ["Left", "Right"]
+
+[[watch]]
+label = "Health"
+addrs = [0xAAAB6, 0xAC342]
+join = " vs "
+
+[[mods]]
+id = "combos"
+name = "Combo assign"
+description = "E R T Y U I O P D F G H J K L V B N M each play a full combo, weakest to strongest."
+category = "Combos"
+type = "combos"
+
+[combos]
+keys = ["e", "r", "t", "y", "u", "i", "o", "p", "d", "f", "g", "h", "j", "k", "l", "v", "b", "n", "m"]
+port = 0
+character = 0xAA6D8   # fighter id of player 1
+facing = 0xAA786      # 0 while player 1 is on the left
+hold = 2
+gap = 10
+buttons = { "1" = "y", "2" = "x", "3" = "b", "4" = "a" }   # Square, Triangle, Cross, Circle
+
+
+[[combos.fighter]]
+ids = [0]
+name = "Paul"
+moves = [
+  { name = "1, 4 string", input = "1 w3 4", hits = 2, damage = 14 },  # E
+  { name = "1 combo → f,N,d,df+1", input = "1 w14 f n d df+1", hits = 2, damage = 15 },  # R
+  { name = "f+1 juggle → df+1", input = "f+1 w22 df+1", hits = 2, damage = 16 },  # T
+  { name = "u+3 juggle → 2", input = "u+3 w46 2", hits = 2, damage = 22 },  # Y
+  { name = "ub+3 juggle → d+1", input = "ub+3 w49 d+1", hits = 2, damage = 23 },  # U
+  { name = "u+3 juggle → d+2", input = "u+3 w53 d+2", hits = 2, damage = 24 },  # I
+  { name = "u+3 juggle → d+4", input = "u+3 w49 d+4", hits = 2, damage = 25 },  # O
+  { name = "f+1 juggle → d+1", input = "f+1 w22 d+1", hits = 2, damage = 26 },  # P
+  { name = "u+3 juggle → d+1", input = "u+3 w47 d+1", hits = 2, damage = 27 },  # D
+  { name = "f+1 combo → 3", input = "f+1 w3 2 w8 3", hits = 3, damage = 27 },  # F
+  { name = "1 juggle → 4", input = "1 w5 2 w24 1 w7 4", hits = 4, damage = 31 },  # G
+  { name = "1, 2, 3, 1 string", input = "1 w5 2 w4 3 w12 1", hits = 4, damage = 32 },  # H
+  { name = "f+1 combo → 1", input = "f+1 w3 2 w8 3 w12 1", hits = 4, damage = 33 },  # J
+  { name = "d+4 combo → 2", input = "d+4 w6 2", hits = 2, damage = 35 },  # K
+  { name = "d,d+4 combo → 2", input = "d n d+4 w12 2", hits = 2, damage = 35 },  # L
+  { name = "u+4 juggle → f+4", input = "u+4 w43 f+4", hits = 2, damage = 38 },  # V
+  { name = "u+4 juggle → 3", input = "u+4 w42 3", hits = 2, damage = 42 },  # B
+  { name = "u+4 juggle → f+3", input = "u+4 w42 f+3", hits = 2, damage = 51 },  # N
+  { name = "u+4 juggle → Phoenix Smasher", input = "u+4 w44 d df f+2", hits = 2, damage = 54 },  # M
+]
+
+[[combos.fighter]]
+ids = [1]
+name = "Law"
+moves = [
+  { name = "b+1 combo → 2", input = "b+1 w19 2", hits = 2, damage = 26 },  # E
+  { name = "2, 2 string", input = "2 w4 2", hits = 2, damage = 28 },  # R
+  { name = "f+2 combo → 2", input = "f+2 w5 2", hits = 2, damage = 28 },  # T
+  { name = "d+2 combo → 3", input = "d+2 w4 3", hits = 2, damage = 31 },  # Y
+  { name = "d+4 combo → 3", input = "d+4 w5 3", hits = 2, damage = 32 },  # U
+  { name = "d,d+4 combo → 3", input = "d n d+4 w11 3", hits = 2, damage = 32 },  # I
+  { name = "WS+4 combo → 3", input = "d*12 n 4 w4 3", hits = 2, damage = 33 },  # O
+  { name = "4, 3 string", input = "4 w5 3", hits = 2, damage = 34 },  # P
+  { name = "f+3 combo → 3", input = "f+3 w6 3", hits = 2, damage = 34 },  # D
+  { name = "d,d+2 combo → 3", input = "d n d+2 w10 3", hits = 2, damage = 35 },  # F
+  { name = "f+4 combo → 3", input = "f+4 w6 3", hits = 2, damage = 36 },  # G
+  { name = "f+3 combo → f+3", input = "f+3 w6 f+3", hits = 2, damage = 40 },  # H
+  { name = "3 combo → f+3", input = "3 w6 f+3", hits = 2, damage = 41 },  # J
+  { name = "3, 4 string", input = "3 w6 4", hits = 2, damage = 44 },  # K
+  { name = "df+4 combo → 3", input = "df+4 w5 3", hits = 2, damage = 44 },  # L
+  { name = "3+4, 3 string", input = "3+4 w14 3", hits = 2, damage = 45 },  # V
+  { name = "f+3 combo → 4", input = "f+3 w6 4", hits = 2, damage = 47 },  # B
+  { name = "f+3+4 combo → 3", input = "f+3+4 w14 3", hits = 2, damage = 51 },  # N
+  { name = "3, 3, 4 string", input = "3 w6 3 w17 4", hits = 3, damage = 53 },  # M
+]
+
+[[combos.fighter]]
+ids = [2]
+name = "Lei"
+moves = [
+  { name = "1, 2 string", input = "1 w3 2", hits = 2, damage = 16 },  # E
+  { name = "f+1 combo → 2", input = "f+1 w4 2", hits = 2, damage = 17 },  # R
+  { name = "d,d+2 juggle → df+1", input = "d n d+2 w34 df+1", hits = 2, damage = 17 },  # T
+  { name = "1 juggle → df+4", input = "1 w22 df+4", hits = 2, damage = 19 },  # Y
+  { name = "f+1 juggle → df+4", input = "f+1 w24 df+4", hits = 2, damage = 20 },  # U
+  { name = "b+1 juggle → 2", input = "b+1 w23 2", hits = 2, damage = 23 },  # I
+  { name = "b+1 juggle → df+4 1", input = "b+1 w22 df+4", hits = 2, damage = 26 },  # O
+  { name = "b+1 juggle → 4", input = "b+1 w22 4", hits = 2, damage = 27 },  # P
+  { name = "b+1 juggle → f+2", input = "b+1 w22 f+2", hits = 2, damage = 28 },  # D
+  { name = "f,f+4 combo → 1", input = "f n f+4 w4 1", hits = 2, damage = 29 },  # F
+  { name = "b+1 juggle → b+4", input = "b+1 w22 b+4", hits = 2, damage = 31 },  # G
+  { name = "f,f+1 juggle → 2", input = "f n f+1 w6 2 w10 1 w26 2", hits = 4, damage = 33 },  # H
+  { name = "db+4 combo → 4", input = "db+4 w10 4", hits = 2, damage = 35 },  # J
+  { name = "f,f+4 combo → 2", input = "f n f+4 w4 1 w14 2", hits = 3, damage = 35 },  # K
+  { name = "1+2, 2 string", input = "1+2 w4 2", hits = 2, damage = 41 },  # L
+  { name = "b+1 juggle → df+4 2", input = "b+1 w24 f+2 w26 df+4", hits = 3, damage = 41 },  # V
+  { name = "1+2, 1 string", input = "1+2 w4 1", hits = 2, damage = 46 },  # B
+  { name = "f,f+1 juggle → 3+4", input = "f n f+1 w8 2 w9 1 w26 2 w18 3+4", hits = 5, damage = 51 },  # N
+  { name = "f,f+1 juggle → 4", input = "f n f+1 w5 2 w10 1 w24 2 w7 4", hits = 5, damage = 52 },  # M
+]
+
+[[combos.fighter]]
+ids = [3]
+name = "King"
+moves = [
+  { name = "1 juggle → d+1", input = "1 w24 d+1", hits = 2, damage = 11 },  # E
+  { name = "d,d+1 combo → 2", input = "d n d+1 w10 2", hits = 2, damage = 19 },  # R
+  { name = "d+1 combo → 2", input = "d+1 w4 2", hits = 2, damage = 20 },  # T
+  { name = "d+3+4 combo → 2", input = "d+3+4 w7 2", hits = 2, damage = 26 },  # Y
+  { name = "1 juggle → 2 1", input = "1 w24 d+1 w5 2", hits = 3, damage = 26 },  # U
+  { name = "f+1 combo → 2", input = "f+1 w7 2", hits = 2, damage = 28 },  # I
+  { name = "f+2 combo → 1", input = "f+2 w5 1 w16 1", hits = 3, damage = 34 },  # O
+  { name = "2 juggle → f,N,d,df+2", input = "2 w3 1 w34 f n d df+2", hits = 3, damage = 37 },  # P
+  { name = "1, 2, 1 string", input = "1 w6 2 w10 1", hits = 3, damage = 39 },  # D
+  { name = "f+2 juggle → 2", input = "f+2 w5 1 w20 1 w20 2", hits = 4, damage = 39 },  # F
+  { name = "2 juggle → qcf+2", input = "2 w5 1 w36 d df f+2", hits = 3, damage = 40 },  # G
+  { name = "1+2, 1 string", input = "1+2 w10 1", hits = 2, damage = 41 },  # H
+  { name = "f+2 juggle → 3 1", input = "f+2 w5 1 w16 1 w24 3", hits = 4, damage = 41 },  # J
+  { name = "1, 2, 1, 1 string", input = "1 w6 2 w10 1 w13 1", hits = 4, damage = 45 },  # K
+  { name = "2 juggle → 1 1", input = "2 w5 1 w36 d df f+2 w5 1", hits = 4, damage = 50 },  # L
+  { name = "f+2 juggle → 3 2", input = "f+2 w5 1 w16 1 w24 3 w24 3", hits = 5, damage = 50 },  # V
+  { name = "1 juggle → 2 2", input = "1 w6 2 w10 1 w13 1 w24 2", hits = 5, damage = 50 },  # B
+  { name = "1 juggle → 3", input = "1 w3 2 w8 1 w13 1 w28 3", hits = 5, damage = 52 },  # N
+  { name = "2 juggle → 1 2", input = "2 w5 1 w36 d df f+2 w5 1 w16 1", hits = 5, damage = 56 },  # M
+]
+
+[[combos.fighter]]
+ids = [4]
+name = "Yoshimitsu"
+moves = [
+  { name = "1, 2 string", input = "1 w3 2", hits = 2, damage = 14 },  # E
+  { name = "d,d+2 juggle → d+1", input = "d n d+2 w34 d+1", hits = 2, damage = 17 },  # R
+  { name = "f+1 juggle → df+1", input = "f+1 w22 df+1", hits = 2, damage = 22 },  # T
+  { name = "b+1 combo → 1", input = "b+1 w8 1", hits = 2, damage = 23 },  # Y
+  { name = "df+2 juggle → df+2", input = "df+2 w32 df+2", hits = 2, damage = 23 },  # U
+  { name = "df+2 juggle → df+1", input = "df+2 w34 df+1", hits = 2, damage = 25 },  # I
+  { name = "df+1 combo → 1", input = "df+1 w12 1", hits = 2, damage = 27 },  # O
+  { name = "1 juggle → df+4", input = "1 w21 df+4", hits = 2, damage = 28 },  # P
+  { name = "df+1 combo → f,N,d,df+1", input = "df+1 w16 f n d df+1", hits = 2, damage = 28 },  # D
+  { name = "df+2 juggle → uf+3", input = "df+2 w33 uf+3", hits = 2, damage = 28 },  # F
+  { name = "f+1 juggle → df+4", input = "f+1 w22 df+4", hits = 2, damage = 29 },  # G
+  { name = "f,N,d,df+1 combo → qcf+1", input = "f n d df+1 w11 d df f+1", hits = 2, damage = 30 },  # H
+  { name = "df+2 juggle → uf+4", input = "df+2 w35 uf+4", hits = 2, damage = 31 },  # J
+  { name = "f,N,d,df+1 juggle → 1", input = "f n d df+1 w23 1", hits = 2, damage = 32 },  # K
+  { name = "f+1 juggle → 1", input = "f+1 w22 df+1 w14 1", hits = 3, damage = 36 },  # L
+  { name = "b+1 juggle → df+1", input = "b+1 w3 1 w33 df+1", hits = 3, damage = 36 },  # V
+  { name = "df+2 juggle → 3", input = "df+2 w34 3", hits = 2, damage = 40 },  # B
+  { name = "b+1 juggle → df+4", input = "b+1 w4 1 w33 df+4", hits = 3, damage = 42 },  # N
+  { name = "df+2 juggle → f+3", input = "df+2 w35 f+3", hits = 2, damage = 43 },  # M
+]
+
+[[combos.fighter]]
+ids = [5]
+name = "Nina"
+moves = [
+  { name = "f+1 combo → 2", input = "f+1 w6 2", hits = 2, damage = 15 },  # E
+  { name = "d,d+1 combo → 4", input = "d n d+1 w9 4", hits = 2, damage = 15 },  # R
+  { name = "df+1 juggle → f+1", input = "df+1 w26 f+1", hits = 2, damage = 17 },  # T
+  { name = "1, 2 string", input = "1 w5 2", hits = 2, damage = 18 },  # Y
+  { name = "f+1 juggle → df+4", input = "f+1 w24 df+4", hits = 2, damage = 19 },  # U
+  { name = "1 juggle → df+4", input = "1 w22 df+4", hits = 2, damage = 24 },  # I
+  { name = "df+1 juggle → 4", input = "df+1 w26 4", hits = 2, damage = 26 },  # O
+  { name = "df+3 juggle → 2", input = "df+3 w6 1 w20 2", hits = 3, damage = 27 },  # P
+  { name = "d+2 combo → 4", input = "d+2 w4 4", hits = 2, damage = 29 },  # D
+  { name = "df+3 combo → 4", input = "df+3 w6 4", hits = 2, damage = 29 },  # F
+  { name = "d,d+2 combo → 4", input = "d n d+2 w10 4", hits = 2, damage = 29 },  # G
+  { name = "WS+1 combo → 2", input = "d*12 n 1 w6 2", hits = 2, damage = 34 },  # H
+  { name = "b+2 combo → 2", input = "b+2 w9 2", hits = 2, damage = 37 },  # J
+  { name = "df+3 juggle → 4", input = "df+3 w6 2 w20 4", hits = 3, damage = 38 },  # K
+  { name = "db+4 combo → 3", input = "db+4 w8 3", hits = 2, damage = 40 },  # L
+  { name = "hcf+1 juggle → df+4", input = "b db d df f+1 w7 2 w34 df+4", hits = 3, damage = 44 },  # V
+  { name = "df+1 juggle → df+4", input = "df+1 w7 2 w34 df+4", hits = 3, damage = 45 },  # B
+  { name = "WS+1 juggle → df+4", input = "d*12 n 1 w7 2 w34 df+4", hits = 3, damage = 47 },  # N
+  { name = "df+3 combo → 3", input = "df+3 w6 2 w16 3", hits = 3, damage = 51 },  # M
+]
+
+[[combos.fighter]]
+ids = [6]
+name = "Hwoarang"
+moves = [
+  { name = "1, 1 string", input = "1 w4 1", hits = 2, damage = 13 },  # E
+  { name = "f+1 combo → 1", input = "f+1 w4 1", hits = 2, damage = 14 },  # R
+  { name = "1, 2 string", input = "1 w6 2", hits = 2, damage = 15 },  # T
+  { name = "f+1 combo → 2", input = "f+1 w6 2", hits = 2, damage = 16 },  # Y
+  { name = "d,d+2 juggle → df+1", input = "d n d+2 w34 df+1", hits = 2, damage = 17 },  # U
+  { name = "1 juggle → df+4", input = "1 w24 df+4", hits = 2, damage = 25 },  # I
+  { name = "WS+4 combo → 4", input = "d*12 n 4 w5 4", hits = 2, damage = 32 },  # O
+  { name = "2, 3 string", input = "2 w4 3", hits = 2, damage = 34 },  # P
+  { name = "df+3 combo → 4", input = "df+3 w6 4", hits = 2, damage = 35 },  # D
+  { name = "4 combo → f+3", input = "4 w5 f+3", hits = 2, damage = 38 },  # F
+  { name = "f+4 combo → 3+4", input = "f+4 w7 3+4", hits = 2, damage = 38 },  # G
+  { name = "uf+3 juggle → 3", input = "uf+3 w11 4 w23 3", hits = 3, damage = 39 },  # H
+  { name = "f+4 juggle → 4", input = "f+4 w26 4", hits = 2, damage = 40 },  # J
+  { name = "3, 3, 3 string", input = "3 w6 3 w14 3", hits = 3, damage = 40 },  # K
+  { name = "4, 3 string", input = "4 w5 3", hits = 2, damage = 42 },  # L
+  { name = "b,b+3 combo → 3", input = "b n b+3 w6 3 w14 3", hits = 3, damage = 42 },  # V
+  { name = "3, 4 string", input = "3 w1 4", hits = 2, damage = 43 },  # B
+  { name = "f+4 juggle → f+4", input = "f+4 w25 f+4", hits = 2, damage = 43 },  # N
+  { name = "4 combo → f+4", input = "4 w5 f+4", hits = 2, damage = 44 },  # M
+]
+
+[[combos.fighter]]
+ids = [7]
+name = "Xiaoyu"
+moves = [
+  { name = "d,d+2 juggle → df+1", input = "d n d+2 w34 df+1", hits = 2, damage = 10 },  # E
+  { name = "1, 2 string", input = "1 w5 2", hits = 2, damage = 11 },  # R
+  { name = "f+1 combo → 2", input = "f+1 w6 2", hits = 2, damage = 12 },  # T
+  { name = "1 juggle → df+4", input = "1 w22 df+4", hits = 2, damage = 14 },  # Y
+  { name = "u+1 combo → 2", input = "u+1 w3 2", hits = 2, damage = 15 },  # U
+  { name = "2, 1 string", input = "2 w4 1", hits = 2, damage = 17 },  # I
+  { name = "1 combo → d+2", input = "1 w5 d+2", hits = 2, damage = 18 },  # O
+  { name = "f+1 combo → d+2", input = "f+1 w6 d+2", hits = 2, damage = 19 },  # P
+  { name = "WS+2 juggle → qcf+2", input = "d*12 n 2 w34 d df f+2", hits = 2, damage = 21 },  # D
+  { name = "f+1 juggle → 1", input = "f+1 w3 d+2 w44 1", hits = 3, damage = 22 },  # F
+  { name = "WS+2 juggle → 1", input = "d*12 n 2 w45 1", hits = 2, damage = 24 },  # G
+  { name = "WS+2 juggle → d+3 1", input = "d*12 n 2 w43 d+3", hits = 2, damage = 26 },  # H
+  { name = "WS+2 juggle → d+4", input = "d*12 n 2 w45 1 w34 d+4", hits = 3, damage = 27 },  # J
+  { name = "WS+2 juggle → 4", input = "d*12 n 2 w44 4", hits = 2, damage = 29 },  # K
+  { name = "WS+2 juggle → d+3 2", input = "d*12 n 2 w45 1 w46 d+3", hits = 3, damage = 30 },  # L
+  { name = "f+1 juggle → d+2", input = "f+1 w3 d+2 w44 1 w6 d+2", hits = 4, damage = 31 },  # V
+  { name = "WS+2 juggle → 3", input = "d*12 n 2 w44 3", hits = 2, damage = 32 },  # B
+  { name = "WS+2 juggle → d+3 3", input = "d*12 n 2 w45 d+3 w47 d+3", hits = 3, damage = 33 },  # N
+  { name = "WS+2 juggle → d+3 4", input = "d*12 n 2 w44 4 w44 d+3", hits = 3, damage = 37 },  # M
+]
+
+[[combos.fighter]]
+ids = [8]
+name = "Eddy"
+moves = [
+  { name = "f,f+2 combo → 1", input = "f n f+2 w6 1", hits = 2, damage = 21 },  # E
+  { name = "hcf+2 juggle → d+3", input = "b db d df f+2 w56 d+3", hits = 2, damage = 22 },  # R
+  { name = "hcf+2 juggle → 4 1", input = "b db d df f+2 w45 4", hits = 2, damage = 24 },  # T
+  { name = "hcf+2 juggle → b+4", input = "b db d df f+2 w37 b+4", hits = 2, damage = 25 },  # Y
+  { name = "1, 2 string", input = "1 w6 2", hits = 2, damage = 26 },  # U
+  { name = "1 juggle → b+3", input = "1 w26 b+3", hits = 2, damage = 27 },  # I
+  { name = "db+3 combo → 4", input = "db+3 w15 4", hits = 2, damage = 27 },  # O
+  { name = "hcf+2 juggle → f,N,d,df+2", input = "b db d df f+2 w35 f n d df+2", hits = 2, damage = 27 },  # P
+  { name = "hcf+2 juggle → 4 2", input = "b db d df f+2 w36 4", hits = 2, damage = 29 },  # D
+  { name = "uf+3+4 juggle → d+4", input = "uf+3+4 w45 d+4", hits = 2, damage = 30 },  # F
+  { name = "hcf+2 juggle → 3+4", input = "b db d df f+2 w52 3+4", hits = 2, damage = 31 },  # G
+  { name = "f,f+2 combo → 4", input = "f n f+2 w6 1 w12 4", hits = 3, damage = 31 },  # H
+  { name = "hcf+2 juggle → 3 1", input = "b db d df f+2 w44 3", hits = 2, damage = 33 },  # J
+  { name = "uf+3+4 juggle → df+4", input = "uf+3+4 w43 df+4", hits = 2, damage = 34 },  # K
+  { name = "2 juggle → b+3", input = "2 w25 b+3", hits = 2, damage = 35 },  # L
+  { name = "db+3 combo → 3", input = "db+3 w15 3", hits = 2, damage = 37 },  # V
+  { name = "uf+3+4 juggle → df+3", input = "uf+3+4 w42 df+3", hits = 2, damage = 37 },  # B
+  { name = "hcf+2 juggle → 3 2", input = "b db d df f+2 w36 3", hits = 2, damage = 37 },  # N
+  { name = "uf+3+4 juggle → 3+4", input = "uf+3+4 w55 3+4", hits = 2, damage = 48 },  # M
+]
+
+[[combos.fighter]]
+ids = [9]
+name = "Jin"
+moves = [
+  { name = "2 juggle → f+4", input = "2 w24 f+4", hits = 2, damage = 25 },  # E
+  { name = "df+1 combo → Wind God Fist", input = "df+1 w5 f n d df+2", hits = 2, damage = 26 },  # R
+  { name = "WS+1 combo → 2", input = "d*12 n 1 w6 2", hits = 2, damage = 27 },  # T
+  { name = "b,b+2 combo → 4", input = "b n b+2 w8 4", hits = 2, damage = 28 },  # Y
+  { name = "f,f+1+2 combo → 2", input = "f n f+1+2 w6 2", hits = 2, damage = 30 },  # U
+  { name = "f,N,d,df+4 combo → 4", input = "f n d df+4 w5 4", hits = 2, damage = 30 },  # I
+  { name = "hcf+1 combo → 2", input = "b db d df f+1 w6 2", hits = 2, damage = 30 },  # O
+  { name = "f,f+1+2 combo → Wind God Fist", input = "f n f+1+2 w5 f n d df+2", hits = 2, damage = 32 },  # P
+  { name = "2, 2 string", input = "2 w5 2", hits = 2, damage = 33 },  # D
+  { name = "Wind God Fist juggle → df+2", input = "f n d df+2 w37 df+2", hits = 2, damage = 39 },  # F
+  { name = "WS+4 combo → 4", input = "d*12 n 4 w5 4", hits = 2, damage = 40 },  # G
+  { name = "WS+2 juggle → uf+3", input = "d*12 n 2 w32 uf+3", hits = 2, damage = 42 },  # H
+  { name = "Wind God Fist juggle → f+2", input = "f n d df+2 w33 f+2", hits = 2, damage = 44 },  # J
+  { name = "WS+2 juggle → 4", input = "d*12 n 2 w35 4", hits = 2, damage = 46 },  # K
+  { name = "hcf+2 juggle → uf+3", input = "b db d df f+2 w32 uf+3", hits = 2, damage = 47 },  # L
+  { name = "hcf+2 juggle → 4", input = "b db d df f+2 w35 4", hits = 2, damage = 51 },  # V
+  { name = "Wind God Fist juggle → 4", input = "f n d df+2 w35 4", hits = 2, damage = 56 },  # B
+  { name = "WS+2 juggle → 3", input = "d*12 n 2 w33 f n d df+1 w19 3", hits = 3, damage = 69 },  # N
+  { name = "hcf+2 juggle → 3", input = "b db d df f+2 w33 f n d df+1 w12 3", hits = 3, damage = 73 },  # M
+]
+
+[[combos.fighter]]
+ids = [19]
+name = "Dr. B"
+moves = [
+  { name = "4", input = "4", hits = 1, damage = 14 },  # E
+  { name = "hcf+3+4", input = "b db d df f+3+4", hits = 1, damage = 17 },  # R
+  { name = "3+4", input = "3+4", hits = 1, damage = 25 },  # T
+  { name = "f,f+3+4", input = "f n f+3+4", hits = 1, damage = 25 },  # Y
+]
+note = "Dr. B fights from his kneeling stance: few of his moves reach a standing opponent and none leads into another hit, so his keys play the moves that land."
+
+[[combos.fighter]]
+ids = [15]
+name = "Mokujin"
+note = "Mokujin copies a random fighter's style each round, so it has no combo keys."
+
+[[combos.fighter]]
+ids = [10]
+name = "Julia"
+note = "Combo keys for Julia aren't in this version yet."
+
+[[combos.fighter]]
+ids = [11]
+name = "Kuma / Panda"
+note = "Combo keys for Kuma / Panda aren't in this version yet."
+
+[[combos.fighter]]
+ids = [12]
+name = "Bryan"
+note = "Combo keys for Bryan aren't in this version yet."
+
+[[combos.fighter]]
+ids = [13]
+name = "Heihachi"
+note = "Combo keys for Heihachi aren't in this version yet."
+
+[[combos.fighter]]
+ids = [14]
+name = "Ogre"
+note = "Combo keys for Ogre aren't in this version yet."
+
+[[combos.fighter]]
+ids = [16]
+name = "Gun Jack"
+note = "Combo keys for Gun Jack aren't in this version yet."
+
+[[combos.fighter]]
+ids = [17]
+name = "Gon"
+note = "Combo keys for Gon aren't in this version yet."
+
+[[combos.fighter]]
+ids = [18]
+name = "Anna"
+note = "Combo keys for Anna aren't in this version yet."
+
+[[combos.fighter]]
+ids = [20]
+name = "True Ogre"
+note = "Combo keys for True Ogre aren't in this version yet."

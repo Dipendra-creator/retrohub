@@ -283,7 +283,7 @@ impl RunningGame {
         pack.mods
             .iter()
             .filter(|m| match m.kind {
-                mods::ModKind::Toggle => self.mod_state.on.contains(&m.id),
+                mods::ModKind::Toggle | mods::ModKind::Combos => self.mod_state.on.contains(&m.id),
                 mods::ModKind::Choice => m.freeze && self.mod_state.picked.contains_key(&m.id),
                 mods::ModKind::Action => false,
             })
@@ -1132,7 +1132,7 @@ impl RetroHub {
                 let pack = mods::pack_for(&self.mod_packs, game.system, &game.title, game.crc32).cloned();
                 if let Some(p) = &pack {
                     log::info!("mod pack {} ({} mods) for {}", p.id, p.mods.len(), game.title);
-                    session.send(Command::Watch(p.watch_addrs()));
+                    session.send(Command::Watch(p.live_addrs()));
                 }
                 self.game = Some(RunningGame {
                     session,

@@ -139,6 +139,71 @@ fn main() -> anyhow::Result<()> {
             e.update(cx, |t, cx| f(t, window, cx));
         })
     };
+    // SNAP_COMBOS=<title>: a fighting game with a combo-keys pack. Resumes its
+    // auto-save, turns combo keys on, shows the Mods page, then plays the combos
+    // on `SNAP_COMBO_KEYS` (default "e") and shows the game after each.
+    if let Ok(title) = std::env::var("SNAP_COMBOS") {
+        let _ = env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).try_init();
+        let tick = |cx: &mut HeadlessAppContext, ms: u64| -> anyhow::Result<()> {
+            for _ in 0..ms / 50 {
+                update(cx, &|t, _, cx| t.tick(cx))?;
+                cx.update_window(win.into(), |_, window, cx| window.draw(cx).clear(cx))?;
+                cx.run_until_parked();
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            Ok(())
+        };
+        update(&mut cx, &move |t, window, cx| {
+            t.dialog = None;
+            let core = std::env::var("SNAP_CORE").ok();
+            match t.library.games.iter().find(|g| g.title == title).map(|g| g.id.clone()) {
+                Some(id) => t.launch(&id, core.as_deref(), true, window, cx),
+                None => eprintln!("{title} is not in the library"),
+            }
+        })?;
+        tick(&mut cx, 6000)?;
+        // Leave the game's own pause screen, if the save was made in one.
+        let skip = if std::env::var_os("SNAP_COMBO_WALK").is_some() { 0 } else { 2 };
+        for key in ["z", "z"].into_iter().take(skip) {
+            update(&mut cx, &|t, _, _| t.input.set_key(key, true))?;
+            tick(&mut cx, 150)?;
+            update(&mut cx, &|t, _, _| t.input.set_key(key, false))?;
+            tick(&mut cx, 600)?;
+        }
+        update(&mut cx, &|t, _, cx| {
+            t.open_mods(cx);
+            let i = t.game.as_ref().and_then(|g| g.mod_rows().iter().position(|m| m.kind == retro_common::mods::ModKind::Combos));
+            t.activate_mod(i, None);
+            t.toasts.clear();
+        })?;
+        tick(&mut cx, 600)?;
+        shot(&mut cx, "20-combo-keys")?;
+        update(&mut cx, &|t, _, cx| t.close_menu(cx))?;
+        tick(&mut cx, 300)?;
+        let keys = std::env::var("SNAP_COMBO_KEYS").unwrap_or_else(|_| "e".into());
+        for key in keys.split(',') {
+            // Walk in first (SNAP_COMBO_WALK ms of holding Right): combos start up close.
+            if let Some(ms) = std::env::var("SNAP_COMBO_WALK").ok().and_then(|v| v.parse::<u64>().ok()) {
+                update(&mut cx, &|t, _, _| t.input.set_key("right", true))?;
+                tick(&mut cx, ms)?;
+                update(&mut cx, &|t, _, _| t.input.set_key("right", false))?;
+                tick(&mut cx, 100)?;
+            }
+            let before: Vec<u8> = update_ret(&mut cx, win, |t| t.game.as_ref().map(|g| g.session.stats.ram_watch.lock().clone()).unwrap_or_default())?;
+            let k = key.to_string();
+            update(&mut cx, &move |t, _, _| t.play_combo(&k))?;
+            tick(&mut cx, 400)?;
+            shot(&mut cx, &format!("21-combo-{key}-a"))?;
+            tick(&mut cx, 1600)?;
+            shot(&mut cx, &format!("21-combo-{key}-b"))?;
+            let after: Vec<u8> = update_ret(&mut cx, win, |t| t.game.as_ref().map(|g| g.session.stats.ram_watch.lock().clone()).unwrap_or_default())?;
+            println!("combo {key}: watch before {before:?} after {after:?}");
+        }
+        update(&mut cx, &|t, window, cx| t.stop_game(window, cx))?;
+        tick(&mut cx, 800)?;
+        return Ok(());
+    }
+
     // SNAP_README=1: the pictures in README.md (docs/media). Uses a library of free
     // homebrew games; SNAP_SEED=1 first plays each for a few seconds so it gets a
     // thumbnail from its last session.

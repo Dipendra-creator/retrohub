@@ -263,6 +263,13 @@ impl RetroHub {
         }
 
         if !mods.cmd {
+            // Combo keys take the key from the controller while they are on.
+            if self.combo_key_active(key) {
+                if !is_held {
+                    self.play_combo(key);
+                }
+                return;
+            }
             self.input.set_key(key, true);
         }
     }
@@ -614,10 +621,14 @@ impl RetroHub {
         let Some(m) = g.mod_rows().get(i).map(|m| (*m).clone()) else { return };
         let Some(pack) = g.mods.clone() else { return };
         let message = match m.kind {
-            mods::ModKind::Toggle => {
+            mods::ModKind::Toggle | mods::ModKind::Combos => {
                 let on = !g.mod_state.on.remove(&m.id);
                 if on {
                     g.mod_state.on.insert(m.id.clone());
+                }
+                if m.kind == mods::ModKind::Combos {
+                    // Keys that were down go to the combos now; let go of them on the pad.
+                    self.input.release_all_keys();
                 }
                 format!("{}: {}", m.name, if on { "on" } else { "off" })
             }
@@ -640,6 +651,48 @@ impl RetroHub {
         g.session.send(Command::SetFreezes(g.mod_state.freezes(&pack)));
         log::info!("mod {}: {message}", m.id);
         self.toast(message, ToastKind::Info);
+    }
+
+    /// Is `key` one of the combo keys, with combo keys on?
+    fn combo_key_active(&self, key: &str) -> bool {
+        let Some(g) = &self.game else { return false };
+        let Some(pack) = &g.mods else { return false };
+        pack.combos_on(&g.mod_state) && pack.combos.as_ref().is_some_and(|c| c.slot(key).is_some())
+    }
+
+    /// Combo keys: play the current fighter's combo for `key` on the controller.
+    pub(crate) fn play_combo(&mut self, key: &str) {
+        let Some(g) = &self.game else { return };
+        let Some(pack) = &g.mods else { return };
+        let Some(set) = &pack.combos else { return };
+        let Some(slot) = set.slot(key) else { return };
+        // Let a combo finish: mashing a key would otherwise restart it over and over.
+        if g.session.stats.playing_input.load(std::sync::atomic::Ordering::Relaxed) {
+            return;
+        }
+        let values = g.session.stats.ram_watch.lock().clone();
+        let (fighter_id, faces_left) = set.read(pack.combo_values(&values));
+        let Some(fighter) = set.fighter(fighter_id) else {
+            self.toast("No combos for this fighter", ToastKind::Info);
+            return;
+        };
+        let Some(combo) = fighter.moves.get(slot) else {
+            if !fighter.note.is_empty() {
+                let note = fighter.note.clone();
+                self.toast(note, ToastKind::Info);
+            }
+            return;
+        };
+        match set.frames(&combo.input, faces_left) {
+            Ok(frames) => {
+                g.session.send(Command::PlayInput { port: set.port, frames });
+                // Set here too, so a second press before the next frame is ignored as well.
+                g.session.stats.playing_input.store(true, std::sync::atomic::Ordering::Relaxed);
+                let text = format!("{} · {}", key.to_uppercase(), combo.name);
+                self.toast(text, ToastKind::Info);
+            }
+            Err(e) => log::error!("combo {:?}: {e:#}", combo.name),
+        }
     }
 
     /// Turn every mod off.

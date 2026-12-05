@@ -5,8 +5,9 @@ such as infinite lives, a power-up or a level select. Every mod writes bytes int
 work RAM, which is how classic cheat devices and trainers worked. RetroHub doesn't change ROM
 files; turning a mod off (or quitting the game) stops it.
 
-RetroHub ships with a pack for **Super Mario Bros.** (NES). You can add packs for other games
-yourself, as described below.
+RetroHub ships with packs for **Super Mario Bros.** (NES) and **Tekken 3** (PlayStation), whose
+mod is *combo keys*: one key plays a whole combo. You can add packs for other games yourself, as
+described below.
 
 ## Using mods
 
@@ -40,6 +41,38 @@ with the FCEUmm core.
 | Clear enemies | once | Removes the enemies that are loaded right now. |
 | Next coin gives a 1-up | once | Sets the coin count to 99. |
 | Warp to level | choice | Any level from 1-1 to 8-4. It works through the game's own lose-a-life routine, so it costs a life (turn on *Infinite lives* first), and on your last life it ends the game. |
+
+## Tekken 3: combo keys
+
+The pack matches *Tekken 3 OT Golden Leon (Hack)* (CRC32 `A41FB9E4`), a dump built on the
+Japanese release. Its one mod, **Combo assign**, turns 19 keys into combo buttons:
+
+```
+ E  R  T  Y  U  I  O  P        weakest
+  D  F  G  H  J  K  L
+     V  B  N  M                strongest
+```
+
+1. Press **F2** and switch **Combo assign** on. The page lists the keys for the fighter player 1
+   is using, with each combo's input, hits and damage, and shows the fighter, the side and both
+   health bars.
+2. In a fight, get close and press a key. RetroHub plays the combo on controller 1, frame by
+   frame, and your own input waits until it is done. Pressing keys while a combo plays does
+   nothing, so mashing doesn't restart it.
+3. Combos turn around by themselves when you are on the right side.
+
+Paul, Law, Lei, King, Yoshimitsu, Nina, Hwoarang, Xiaoyu, Eddy and Jin have 19 combos each. Dr. B
+fights from his knees and none of his moves leads into another hit, so his four keys play the
+single moves that land (marked *1 hit*). Mokujin copies a random fighter's style each round, so it
+has none. The other fighters' combos aren't in this version yet; their page says so. While combo keys are on, E, R and V play combos instead of L2, R2 and R3.
+
+**How the combos were made.** They were found in the game itself, not copied from a move list.
+`retro-lab` (below) ran the game frame by frame against Jin and searched every fighter's moves
+and the moves that can follow them. A combo was kept only if every hit after the first lands
+while the opponent is blocking, standing and also crouching, so each one is a *true* combo
+(guaranteed once the first hit connects). Each wait was then moved to the middle of the range
+that works. They start at close range; from further away the first hit can miss, as it would by
+hand. `hits` and `damage` in the menu are what the game measured.
 
 ## Writing a mod pack
 
@@ -112,6 +145,51 @@ Notes on the format:
   `select`, `up`, `down`, `left` or `right`.
 - If a core doesn't expose its RAM, the menu says so and the mods do nothing.
 
+### Combo keys
+
+A pack can also make keys play input sequences, for fighting games. Add a mod with
+`type = "combos"` (the on/off switch) and a `[combos]` section:
+
+```toml
+[[mods]]
+id = "combos"
+name = "Combo assign"
+type = "combos"
+
+[combos]
+keys = ["e", "r", "t"]          # the n-th key plays a fighter's n-th combo
+port = 0                        # controller the combos are played on
+character = 0xAA6D8             # RAM byte with player 1's fighter id (optional)
+facing = 0xAA786                # RAM byte that is 0 while player 1 faces right (optional)
+hold = 2                        # frames each input is held
+gap = 10                        # frames between inputs written with commas
+buttons = { "1" = "y", "2" = "x", "3" = "b", "4" = "a" }   # the game's buttons on the RetroPad
+
+[[combos.fighter]]
+ids = [0]                       # values of the character byte
+name = "Paul"
+moves = [
+  { name = "One-two", input = "1, 2", hits = 2, damage = 19 },
+  { name = "Phoenix Smasher", input = "d df f+2" },
+]
+```
+
+Inputs use fighting-game notation, relative to the way the fighter faces:
+
+| Text | Meaning |
+|---|---|
+| `f` `b` `u` `d`, `df` `db` `uf` `ub` | forward, back, up, down and the diagonals |
+| `n` | neutral (nothing pressed) |
+| `1` … `4` | the names in `buttons` |
+| `df+2` | pressed together |
+| `d df f+2` | one after the other, `hold` frames each (a motion) |
+| `1, 2` | a string: let go, wait `gap` frames, press the next |
+| `w12` | wait 12 frames |
+| `d*12` | hold for 12 frames |
+
+The menu shows inputs without the timing (`d*12 n 2 w33 4` reads `d (hold) n 2, 4`). A fighter
+can have `note = "..."` instead of moves, to explain why it has none.
+
 To work out addresses, use a community RAM map for the game, and test with the headless runner.
 It can freeze, poke and print RAM, and apply a pack's mods by id:
 
@@ -122,3 +200,8 @@ cargo run -p retro-core --bin retro-headless -- --core <core> --rom <rom> --syst
 ```
 
 Every option is described at the top of `crates/retro-core/src/bin/retro-headless.rs`.
+
+For combos there is `retro-lab`, which runs a game one frame at a time and takes commands on
+standard input: load a state, step with exact controller input, read and write RAM, and run a
+combo against a dummy that guards once hit (`trial`), reporting the hits and damage it took.
+The commands are listed at the top of `crates/retro-core/src/bin/retro-lab.rs`.

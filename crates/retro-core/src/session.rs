@@ -92,6 +92,13 @@ pub enum Command {
     Poke(Vec<RamWrite>),
     /// System RAM addresses to copy into [`SessionStats::ram_watch`] after every frame.
     Watch(Vec<u32>),
+    /// Combo keys: these joypad buttons replace the port's input, one entry
+    /// per frame (bit n = `RETRO_DEVICE_ID_JOYPAD_n`). Replaces a combo that
+    /// is still playing; an empty list stops it.
+    PlayInput {
+        port: u8,
+        frames: Vec<u16>,
+    },
     Stop,
 }
 
@@ -142,6 +149,8 @@ pub struct SessionStats {
     pub ram_size: AtomicU32,
     /// Values at the addresses of the last [`Command::Watch`].
     pub ram_watch: parking_lot::Mutex<Vec<u8>>,
+    /// A [`Command::PlayInput`] combo is still being played.
+    pub playing_input: AtomicBool,
 }
 
 impl SessionStats {
@@ -293,6 +302,8 @@ struct Runner {
     paused_target: (u32, u32),
     freezes: Vec<Freeze>,
     watch_addrs: Vec<u32>,
+    /// Combo being played: port and the buttons for the frames still to come.
+    playing: Option<(u8, std::collections::VecDeque<u16>)>,
     // Keeps the extracted ROM alive while the core may reference it.
     _rom: Option<Vec<u8>>,
     _paths: (CString, Option<CString>),
@@ -505,6 +516,7 @@ fn run_session(
         paused_target: (0, 0),
         freezes: Vec::new(),
         watch_addrs: Vec::new(),
+        playing: None,
         _rom: rom_bytes,
         _paths: (path_c, meta_c),
         cfg,
@@ -604,7 +616,11 @@ fn aspect_of(g: &retro_game_geometry) -> f32 {
 }
 
 /// Decide whether to pass the game by path or by memory, extracting archives.
-fn prepare_content(core: &CoreLib, game: &GameSource, events: &Sender<Event>) -> Result<(PathBuf, Option<Vec<u8>>)> {
+pub(crate) fn prepare_content(
+    core: &CoreLib,
+    game: &GameSource,
+    events: &Sender<Event>,
+) -> Result<(PathBuf, Option<Vec<u8>>)> {
     let path = &game.path;
     if !path.exists() {
         bail!("file not found: {}", path.display());
@@ -746,6 +762,7 @@ impl Runner {
             }
 
             self.apply_freezes();
+            self.feed_input();
             self.run_frame()?;
             self.update_watch();
             fps_frames += 1;
@@ -804,6 +821,7 @@ impl Runner {
                 self.last_run = Instant::now();
             }
             Command::Reset => {
+                self.stop_input();
                 // SAFETY: plain call into the core.
                 if let Err(c) = unsafe { guard::void(self.core.api.retro_reset) } {
                     self.crashed = Some(c);
@@ -825,6 +843,7 @@ impl Runner {
             },
             Command::LoadState(slot) => match self.load_state(slot) {
                 Ok(()) => {
+                    self.stop_input();
                     let _ = self.events.send(Event::StateLoaded(slot));
                 }
                 Err(e) if e.downcast_ref::<CoreCrash>().is_some() => {
@@ -882,6 +901,13 @@ impl Runner {
                 self.watch_addrs = addrs;
                 self.update_watch();
             }
+            Command::PlayInput { port, frames } => {
+                self.stop_input();
+                if !frames.is_empty() && (port as usize) < retro_input::MAX_PORTS {
+                    self.playing = Some((port, frames.into()));
+                    self.stats.playing_input.store(true, Ordering::Relaxed);
+                }
+            }
         }
         true
     }
@@ -918,6 +944,25 @@ impl Runner {
                 *b = f.value;
             }
         }
+    }
+
+    /// Combo keys: put this frame's buttons on the port (before `retro_run`).
+    fn feed_input(&mut self) {
+        let Some((port, frames)) = &mut self.playing else { return };
+        let port = *port as usize;
+        let next = frames.pop_front();
+        with_state(|s| s.pad_override[port] = next);
+        if next.is_none() {
+            self.playing = None;
+            self.stats.playing_input.store(false, Ordering::Relaxed);
+        }
+    }
+
+    fn stop_input(&mut self) {
+        if let Some((port, _)) = self.playing.take() {
+            with_state(|s| s.pad_override[port as usize] = None);
+        }
+        self.stats.playing_input.store(false, Ordering::Relaxed);
     }
 
     fn update_watch(&mut self) {

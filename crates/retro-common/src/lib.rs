@@ -12,6 +12,7 @@
 
 pub mod archive;
 pub mod bios;
+pub mod combos;
 pub mod config;
 pub mod detect;
 pub mod hash;

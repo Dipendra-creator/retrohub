@@ -63,6 +63,9 @@ pub struct CbState {
     pub analog_core: bool,
     pub ports: [PortState; MAX_PORTS],
     pub keys: HashSet<u32>,
+    /// Joypad buttons that replace a port's live input while set (combo
+    /// playback, the research lab).
+    pub pad_override: [Option<u16>; MAX_PORTS],
 
     // Misc core state
     pub messages: Vec<String>,
@@ -110,6 +113,7 @@ impl CbState {
             analog_core: false,
             ports: [PortState::default(); MAX_PORTS],
             keys: HashSet::new(),
+            pad_override: [None; MAX_PORTS],
             messages: Vec::new(),
             shutdown: false,
             support_no_game: false,
@@ -639,6 +643,11 @@ pub unsafe extern "C" fn input_poll() {
     if let Some(input) = st.input.as_ref() {
         st.ports = input.snapshot(&st.input_core, &st.input_system, st.analog_core);
         st.keys = input.keys().iter().filter_map(|k| crate::keyboard::retrok(k)).collect();
+    }
+    for (port, pad) in st.ports.iter_mut().zip(st.pad_override) {
+        if let Some(buttons) = pad {
+            *port = PortState { buttons, ..PortState::default() };
+        }
     }
 }
 

@@ -35,6 +35,7 @@ $recommended = @(
     'gambatte', 'sameboy',                    # GB / GBC
     'mgba', 'vba_next',                       # GBA
     'mednafen_psx_hw', 'pcsx_rearmed',        # PlayStation
+    'play',                                   # PlayStation 2 (no BIOS needed)
     'ppsspp',                                 # PSP
     'genesis_plus_gx', 'picodrive',           # Genesis / SMS / GG / Sega CD / 32X
     'mednafen_saturn',                        # Saturn

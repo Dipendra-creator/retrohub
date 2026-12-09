@@ -12,7 +12,7 @@ use crate::romdb::RomDb;
 use crate::system::{systems_for_extension, SystemId, SYSTEMS};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Confidence {
@@ -306,46 +306,54 @@ pub fn sniff_cartridge(head: &[u8], size: u64) -> Option<SystemId> {
     None
 }
 
-/// Locate the first data track of a `.cue` sheet.
-fn cue_first_track(cue: &Path) -> Option<(PathBuf, bool)> {
-    let text = std::fs::read_to_string(cue).ok()?;
-    let mut file: Option<PathBuf> = None;
+/// File name of the first data track of a `.cue` sheet (the last `FILE` line
+/// when every track is audio).
+fn cue_data_track(text: &str) -> Option<String> {
+    let mut file: Option<String> = None;
     for line in text.lines() {
         let line = line.trim();
         let upper = line.to_ascii_uppercase();
         if upper.starts_with("FILE") {
-            let name = if let (Some(a), Some(b)) = (line.find('"'), line.rfind('"')) {
-                if b > a {
-                    line[a + 1..b].to_string()
-                } else {
-                    continue;
-                }
-            } else {
-                line.split_whitespace().nth(1)?.to_string()
-            };
-            file = Some(cue.parent()?.join(name));
-        } else if upper.starts_with("TRACK") {
-            let raw = !upper.contains("/2048");
-            if !upper.contains("AUDIO") {
-                return file.map(|f| (f, raw));
-            }
+            file = Some(match (line.find('"'), line.rfind('"')) {
+                (Some(a), Some(b)) if b > a => line[a + 1..b].to_string(),
+                (Some(_), Some(_)) => continue,
+                _ => line.split_whitespace().nth(1)?.to_string(),
+            });
+        } else if upper.starts_with("TRACK") && !upper.contains("AUDIO") {
+            return file;
         }
     }
-    file.map(|f| (f, true))
+    file
 }
+
+/// Bytes at the start of a disc track that [`disc_id_from_head`] inspects: the
+/// boot sector, the ISO 9660 volume descriptor at sector 16 (2048- or
+/// 2352-byte sectors) and the first sectors of a PC Engine / Neo Geo CD.
+const DISC_PROBE: usize = 0xA000;
 
 /// Identify a CD image by its boot sector / ISO 9660 primary volume descriptor.
 fn read_disc_id(path: &Path, ext: &str) -> Option<SystemId> {
-    let (track, raw_hint) = if ext == "cue" { cue_first_track(path)? } else { (path.to_path_buf(), ext != "iso") };
+    let track = if ext == "cue" {
+        let text = std::fs::read_to_string(path).ok()?;
+        path.parent()?.join(cue_data_track(&text)?)
+    } else {
+        path.to_path_buf()
+    };
     let mut f = File::open(&track).ok()?;
-    let head = read_at(&mut f, 0, 0x30)?;
+    let size = f.metadata().map(|m| m.len()).unwrap_or(0);
+    disc_id_from_head(&read_at(&mut f, 0, DISC_PROBE)?, size)
+}
+
+/// Identify a disc from its first [`DISC_PROBE`] bytes. `size` is the size of
+/// the whole track (it tells PS2 DVDs from PS1 CDs).
+fn disc_id_from_head(head: &[u8], size: u64) -> Option<SystemId> {
+    // The bytes at `off..off + len`, cut short at the end of `head`.
+    let span = |off: usize, len: usize| head.get(off..head.len().min(off + len)).unwrap_or_default();
     let sync = [0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00];
     let raw = head.len() >= 12 && head[..12] == sync;
-    let _ = raw_hint;
 
     // Sector 0 user data starts at 0x10 (mode 1 raw), 0x18 (mode 2 raw) or 0.
-    let sector0 = read_at(&mut f, 0, 0x100)?;
-    let at = |o: usize, sig: &[u8]| sector0.len() >= o + sig.len() && &sector0[o..o + sig.len()] == sig;
+    let at = |o: usize, sig: &[u8]| span(o, sig.len()) == sig;
     for base in [0usize, 0x10, 0x18] {
         if at(base, b"SEGA SEGASATURN") {
             return Some(SystemId::Saturn);
@@ -357,21 +365,21 @@ fn read_disc_id(path: &Path, ext: &str) -> Option<SystemId> {
             return Some(SystemId::Dreamcast);
         }
         // 3DO "Opera" filesystem.
-        if sector0.len() > base + 7
-            && sector0[base] == 0x01
-            && sector0[base + 1..base + 6] == [0x5A; 5]
-            && sector0[base + 6] == 0x01
+        if head.len() > base + 7
+            && head[base] == 0x01
+            && head[base + 1..base + 6] == [0x5A; 5]
+            && head[base + 6] == 0x01
         {
             return Some(SystemId::ThreeDo);
         }
     }
 
     // ISO 9660 PVD at sector 16.
-    let (sector_size, data_off) = if raw { (2352u64, 0x18u64) } else { (2048, 0) };
-    let mut pvd = read_at(&mut f, 16 * sector_size + data_off, 0x30)?;
+    let (sector_size, data_off) = if raw { (2352, 0x18) } else { (2048, 0) };
+    let mut pvd = span(16 * sector_size + data_off, 0x30);
     if raw && !(pvd.len() > 6 && &pvd[1..6] == b"CD001") {
         // Mode 1 raw: user data at 0x10.
-        pvd = read_at(&mut f, 16 * sector_size + 0x10, 0x30)?;
+        pvd = span(16 * sector_size + 0x10, 0x30);
     }
     if pvd.len() > 40 && &pvd[1..6] == b"CD001" {
         let system_id = String::from_utf8_lossy(&pvd[8..40]).to_ascii_uppercase();
@@ -379,7 +387,6 @@ fn read_disc_id(path: &Path, ext: &str) -> Option<SystemId> {
             return Some(SystemId::Psp);
         }
         if system_id.contains("PLAYSTATION") {
-            let size = std::fs::metadata(&track).map(|m| m.len()).unwrap_or(0);
             return Some(if size > 1_000_000_000 { SystemId::Ps2 } else { SystemId::Psx });
         }
         if system_id.contains("SEGA") {
@@ -388,11 +395,11 @@ fn read_disc_id(path: &Path, ext: &str) -> Option<SystemId> {
     }
 
     // PC Engine CD: signature lives in the second sector of the data track.
-    let probe = read_at(&mut f, 0, 2352 * 4)?;
-    if contains(&probe, b"PC Engine CD-ROM SYSTEM") {
+    let probe = span(0, 2352 * 4);
+    if contains(probe, b"PC Engine CD-ROM SYSTEM") {
         return Some(SystemId::Pce);
     }
-    if contains(&probe, b"NEO-GEO") {
+    if contains(probe, b"NEO-GEO") {
         return Some(SystemId::NeoGeoCd);
     }
     None
@@ -418,6 +425,105 @@ fn sniff_chd(head: &[u8]) -> Option<SystemId> {
         return Some(SystemId::Saturn);
     }
     Some(SystemId::Psx)
+}
+
+/// Disc image files that may sit inside a `.zip` / `.7z`.
+const ARCHIVED_DISC_EXTS: &[&str] = &[
+    "cue", "gdi", "ccd", "m3u", "toc", "mds", "iso", "bin", "img", "chd", "cso", "pbp", "cdi", "ecm", "rvz", "gcz",
+    "wbfs", "gcm", "ciso",
+];
+
+/// Most bytes of other members decompressed to reach a header in a solid 7z.
+const PEEK_SKIP_LIMIT: u64 = 32 * 1024 * 1024;
+
+/// An archive holding a disc image (`.iso`, a `.cue` and its tracks, `.chd`,
+/// ...): its console and the member to load. `None` when it holds no disc.
+pub fn archived_disc(path: &Path, folder: Option<SystemId>) -> Option<Detection> {
+    let entries = archive::list(path).ok()?;
+    disc_in_archive(path, &entries, folder)
+}
+
+fn disc_in_archive(path: &Path, entries: &[ArchiveEntry], folder: Option<SystemId>) -> Option<Detection> {
+    let ext_of = |name: &str| crate::ext_lower(Path::new(name));
+    let discs: Vec<&ArchiveEntry> = entries
+        .iter()
+        .filter(|e| {
+            let ext = ext_of(&e.name);
+            // A small .bin / .img is a cartridge dump; disc tracks are far larger.
+            ARCHIVED_DISC_EXTS.contains(&ext.as_str())
+                && (!matches!(ext.as_str(), "bin" | "img") || e.size > HASH_LIMIT)
+        })
+        .collect();
+    // A sheet names the tracks (a playlist names the sheets); else the biggest image.
+    let main = discs
+        .iter()
+        .filter(|e| archive::DISC_INDEX_EXTS.contains(&ext_of(&e.name).as_str()))
+        .min_by_key(|e| (ext_of(&e.name) != "m3u", e.name.to_ascii_lowercase()))
+        .or_else(|| discs.iter().max_by_key(|e| e.size))
+        .copied()?;
+    let ext = ext_of(&main.name);
+    // As for loose files: a disc ID read from the image wins, then a console
+    // folder, then the guess from the file type.
+    let (system, confidence) = match sniff_archived(path, entries, main, 2) {
+        Some((s, true)) => (s, Confidence::Header),
+        other => match folder {
+            Some(f) if f.def().disc => (f, Confidence::Folder),
+            _ => {
+                let guess = match ext.as_str() {
+                    "iso" if main.size > 1_000_000_000 => SystemId::Ps2,
+                    "pbp" => SystemId::Psp,
+                    _ => SystemId::Psx,
+                };
+                (other.map_or(guess, |(s, _)| s), Confidence::Extension)
+            }
+        },
+    };
+    let mut d = Detection::new(system, confidence);
+    d.archive_entry = Some(main.name.clone());
+    d.crc32 = main.crc32;
+    Some(d)
+}
+
+/// Identify archive member `e` from its first bytes (for a sheet, from the
+/// track it names). The flag is set when a disc ID was read, which no folder
+/// overrides.
+fn sniff_archived(path: &Path, entries: &[ArchiveEntry], e: &ArchiveEntry, depth: u8) -> Option<(SystemId, bool)> {
+    let peek = |e: &ArchiveEntry, len: usize| archive::read_head(path, &e.name, len, PEEK_SKIP_LIMIT).ok();
+    let disc_id = |e: &ArchiveEntry| disc_id_from_head(&peek(e, DISC_PROBE)?, e.size).map(|s| (s, true));
+    match crate::ext_lower(Path::new(&e.name)).as_str() {
+        "iso" | "bin" | "img" => disc_id(e),
+        ext @ ("cue" | "m3u") if depth > 0 => {
+            let text = String::from_utf8_lossy(&peek(e, 64 * 1024)?).into_owned();
+            let name = if ext == "cue" {
+                cue_data_track(&text)?
+            } else {
+                text.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with('#'))?.to_string()
+            };
+            sniff_archived(path, entries, archive_sibling(entries, &e.name, &name)?, depth - 1)
+        }
+        // The image beside the sheet is the biggest other member.
+        "ccd" | "mds" | "toc" => disc_id(entries.iter().filter(|o| o.name != e.name).max_by_key(|o| o.size)?),
+        "chd" => sniff_chd(&peek(e, 0x10000)?).map(|s| (s, false)),
+        "pbp" => {
+            let head = peek(e, 0x20_0000)?;
+            let ps1 = contains(&head, b"PSISOIMG") || contains(&head, b"PSTITLEIMG");
+            Some((if ps1 { SystemId::Psx } else { SystemId::Psp }, false))
+        }
+        "cso" => Some((SystemId::Psp, false)),
+        "gdi" | "cdi" => Some((SystemId::Dreamcast, false)),
+        "rvz" | "gcz" | "wbfs" | "gcm" | "ciso" => Some((SystemId::GameCube, false)),
+        _ => None,
+    }
+}
+
+/// The member a sheet refers to as `name`: a file beside `sheet` in the
+/// archive (case and slash style ignored).
+fn archive_sibling<'a>(entries: &'a [ArchiveEntry], sheet: &str, name: &str) -> Option<&'a ArchiveEntry> {
+    let norm = |s: &str| s.replace('\\', "/").to_ascii_lowercase();
+    let sheet = norm(sheet);
+    let dir = sheet.rfind('/').map_or("", |i| &sheet[..=i]);
+    let want = format!("{dir}{}", norm(name));
+    entries.iter().find(|e| norm(&e.name) == want)
 }
 
 /// Archive handling: cartridge-in-zip, DOS game, Neo Geo or arcade romset.
@@ -446,6 +552,17 @@ fn detect_archive(path: &Path, folder: Option<SystemId>, db: Option<&RomDb>) -> 
                 d.crc32 = e.crc32;
                 return Some(d);
             }
+        }
+    }
+
+    // A disc image (an .iso, a .cue and its tracks, a .chd, ...): PS2 and
+    // other disc games ship this way, and no arcade core can run them. DOS
+    // games (which can hold CD images too) are handled below.
+    let has_exe =
+        entries.iter().any(|e| matches!(crate::ext_lower(Path::new(&e.name)).as_str(), "exe" | "com" | "bat"));
+    if !has_exe {
+        if let Some(d) = disc_in_archive(path, &entries, folder) {
+            return Some(d);
         }
     }
 
@@ -601,6 +718,68 @@ mod tests {
         let n64 = [0x80, 0x37, 0x12, 0x40, 0, 0, 0, 0];
         assert_eq!(sniff_cartridge(&n64, 8 * 1024 * 1024), Some(SystemId::N64));
         assert_eq!(sniff_cartridge(&[0u8; 16], 16), None);
+    }
+
+    /// A disc image with an ISO 9660 volume descriptor naming `system`.
+    fn iso_image(system: &[u8], raw: bool) -> Vec<u8> {
+        let (sector, off) = if raw { (2352, 0x18) } else { (2048, 0) };
+        let mut img = vec![0u8; 20 * sector];
+        if raw {
+            img[..12].copy_from_slice(&[0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00]);
+        }
+        let pvd = 16 * sector + off;
+        img[pvd] = 1;
+        img[pvd + 1..pvd + 6].copy_from_slice(b"CD001");
+        img[pvd + 8..pvd + 8 + system.len()].copy_from_slice(system);
+        img
+    }
+
+    fn zip_of(name: &str, files: &[(&str, &[u8])]) -> std::path::PathBuf {
+        use std::io::Write;
+        let dir = std::env::temp_dir().join(format!("retrohub-detect-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(name);
+        let mut z = zip::ZipWriter::new(File::create(&path).unwrap());
+        for (n, data) in files {
+            z.start_file(*n, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(data).unwrap();
+        }
+        z.finish().unwrap();
+        path
+    }
+
+    #[test]
+    fn disc_ids() {
+        let ps = iso_image(b"PLAYSTATION", false);
+        assert_eq!(disc_id_from_head(&ps, 700_000_000), Some(SystemId::Psx));
+        assert_eq!(disc_id_from_head(&ps, 1_432_944_640), Some(SystemId::Ps2));
+        assert_eq!(disc_id_from_head(&iso_image(b"PLAYSTATION", true), 600_000_000), Some(SystemId::Psx));
+        assert_eq!(disc_id_from_head(&iso_image(b"PSP GAME", false), 900_000_000), Some(SystemId::Psp));
+        assert_eq!(disc_id_from_head(&[0u8; 100], 100), None);
+    }
+
+    #[test]
+    fn disc_images_in_archives_are_not_arcade_sets() {
+        // An ISO on its own: the volume descriptor names the console.
+        let psp = iso_image(b"PSP GAME", false);
+        let zip = zip_of("psp.zip", &[("Game.iso", &psp), ("readme.txt", b"hi")]);
+        let d = detect(&zip, None).unwrap();
+        assert_eq!((d.system, d.confidence), (SystemId::Psp, Confidence::Header));
+        assert_eq!(d.archive_entry.as_deref(), Some("Game.iso"));
+
+        // A sheet in a folder: the track it names is read; the sheet is loaded.
+        let track = iso_image(b"PLAYSTATION", true);
+        let cue = b"FILE \"Game (Track 1).bin\" BINARY\n  TRACK 01 MODE2/2352\n";
+        let zip = zip_of("ps1.zip", &[("Game/Game.cue", cue), ("Game/Game (Track 1).bin", &track)]);
+        let d = detect(&zip, None).unwrap();
+        assert_eq!((d.system, d.confidence), (SystemId::Psx, Confidence::Header));
+        assert_eq!(d.archive_entry.as_deref(), Some("Game/Game.cue"));
+        assert_eq!(archived_disc(&zip, None).map(|d| d.system), Some(SystemId::Psx));
+
+        // Romset chips stay an arcade game.
+        let zip = zip_of("arcade.zip", &[("a.u1", &[1u8; 64]), ("b.u2", &[2u8; 64])]);
+        assert_eq!(detect(&zip, None).map(|d| d.system), Some(SystemId::Arcade));
+        assert!(archived_disc(&zip, None).is_none());
     }
 
     #[test]

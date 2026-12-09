@@ -164,7 +164,7 @@ files improve compatibility or enable extra features.
 - **PlayStation.** Beetle PSX HW needs the BIOS for the game's region: `scph5501.bin`
   (USA), `scph5500.bin` (Japan) or `scph5502.bin` (Europe). PCSX ReARMed runs without one
   using its HLE BIOS.
-- **PS2.** Put any PS2 BIOS dump in `bios/pcsx2/bios/`.
+- **PS2.** LRPS2 needs any PS2 BIOS dump in `bios/pcsx2/bios/`. Play! runs without one.
 - **Neo Geo.** `neogeo.zip` may also sit next to the game.
 - To check a file yourself: `shasum -a 1 ~/Library/Application\ Support/RetroHub/bios/<file>` on
   macOS, or `Get-FileHash -Algorithm SHA1 $env:APPDATA\RetroHub\bios\<file>` in PowerShell.

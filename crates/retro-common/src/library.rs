@@ -117,12 +117,39 @@ pub struct ScanReport {
 
 impl Library {
     pub fn load(path: &Path) -> Self {
-        match std::fs::read_to_string(path) {
+        let mut lib = match std::fs::read_to_string(path) {
             Ok(text) => toml::from_str(&text).unwrap_or_else(|e| {
                 log::warn!("library file invalid ({e}); starting empty");
                 Library::default()
             }),
             Err(_) => Library::default(),
+        };
+        lib.refile_archived_discs();
+        lib
+    }
+
+    /// Archives holding a disc image (a PS2 `.iso` in a `.7z`, ...) were once
+    /// filed as arcade romsets and failed in FBNeo: give them their console
+    /// and the member to load.
+    fn refile_archived_discs(&mut self) {
+        for g in &mut self.games {
+            if g.system != SystemId::Arcade
+                || g.archive_entry.is_some()
+                || g.core_override.is_some()
+                || !matches!(crate::ext_lower(&g.path).as_str(), "zip" | "7z")
+            {
+                continue;
+            }
+            // In an arcade (or DOS) folder the folder decided, on purpose.
+            let folder = detect::folder_hint(&g.path);
+            if matches!(folder, Some(SystemId::Arcade | SystemId::NeoGeo | SystemId::Dos)) || !g.path.exists() {
+                continue;
+            }
+            if let Some(d) = detect::archived_disc(&g.path, folder) {
+                log::info!("{}: a {} disc image, not an arcade romset", g.title, d.system.name());
+                g.system = d.system;
+                g.archive_entry = d.archive_entry;
+            }
         }
     }
 

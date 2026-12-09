@@ -111,6 +111,42 @@ pub fn extract(path: &Path, name: &str) -> Result<Vec<u8>> {
     }
 }
 
+/// The first `len` bytes of member `name`, without extracting the rest (to
+/// sniff a disc header). In a solid 7z the members stored before it must be
+/// decompressed too: give up once more than `max_skip` bytes stand in the way.
+pub fn read_head(path: &Path, name: &str, len: usize, max_skip: u64) -> Result<Vec<u8>> {
+    let mut buf = Vec::with_capacity(len);
+    match ArchiveKind::from_path(path) {
+        Some(ArchiveKind::Zip) => {
+            let mut zip = zip::ZipArchive::new(std::fs::File::open(path)?).context("not a valid zip archive")?;
+            zip.by_name(name)?.take(len as u64).read_to_end(&mut buf)?;
+            Ok(buf)
+        }
+        Some(ArchiveKind::SevenZ) => {
+            let mut reader = sevenz_rust::SevenZReader::open(path, sevenz_rust::Password::empty())?;
+            let (mut found, mut skipped) = (false, 0u64);
+            reader.for_each_entries(|entry, rd| {
+                if entry.name() == name {
+                    rd.take(len as u64).read_to_end(&mut buf)?;
+                    found = true;
+                    return Ok(false);
+                }
+                skipped += entry.size();
+                if skipped > max_skip {
+                    return Ok(false);
+                }
+                std::io::copy(rd, &mut std::io::sink())?;
+                Ok(true)
+            })?;
+            if !found {
+                bail!("{name} not found near the start of {}", path.display());
+            }
+            Ok(buf)
+        }
+        None => bail!("{} is not an archive", path.display()),
+    }
+}
+
 /// An archive member name as a relative path, or `None` if it would escape the
 /// destination folder (`..`, absolute paths, drive letters).
 fn safe_relative(name: &str) -> Option<PathBuf> {

@@ -148,6 +148,7 @@ Extensions: `.iso`, `.chd`, `.cso`, `.bin` (also inside `.zip` / `.7z`)
 | Core | File | Notes | Download (macOS arm64 · macOS x86_64 · Windows x64) |
 |---|---|---|---|
 | LRPS2 (PCSX2) | `pcsx2_libretro` | PlayStation 2 core (very demanding). Uses OpenGL. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/pcsx2_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/pcsx2_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/pcsx2_libretro.dll.zip) |
+| Play! | `play_libretro` | PlayStation 2 core that needs no BIOS (lighter, less compatible). Uses OpenGL. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/play_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/play_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/play_libretro.dll.zip) |
 
 ### PlayStation Portable (PSP)
 
@@ -403,8 +404,9 @@ Extensions: `.bramble`
 - **PlayStation.** Beetle PSX HW is the default and needs a BIOS (see [bios.md](bios.md)).
   PCSX ReARMed has a built-in HLE BIOS, so it runs without one (with lower compatibility);
   when the BIOS is missing, RetroHub uses it automatically unless you chose another core.
-- **PS2.** Optional and heavy; the libretro PCSX2 core is not on the macOS buildbot for
-  every architecture. Install it manually if you have a build, plus a PS2 BIOS.
+- **PS2.** Play! is installed by default and needs no BIOS. LRPS2 (PCSX2) is more compatible
+  but heavier and needs a PS2 BIOS; with the BIOS in place it becomes the default. Games in
+  a `.zip` / `.7z` are unpacked once to a cache folder.
 - **PSP.** PPSSPP needs its asset folder in `bios/PPSSPP/`; `download-cores.sh` installs it.
 - **Arcade / Neo Geo.** ROM sets must match the core's version (e.g. MAME 2003-Plus sets for
   `mame2003_plus`). Neo Geo needs `neogeo.zip` in the BIOS folder or next to the game.

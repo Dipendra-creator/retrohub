@@ -665,7 +665,7 @@ impl RetroHub {
                     );
                 }
                 let fav = game.favorite;
-                let (g1, g2, g3) = (game_id.clone(), game_id.clone(), game_id.clone());
+                let (g1, g2, g3, g4) = (game_id.clone(), game_id.clone(), game_id.clone(), game_id.clone());
                 let path = game.path.clone();
                 (
                     game.title.clone(),
@@ -706,6 +706,11 @@ impl RetroHub {
                         .into_any_element(),
                         button("gm-reveal", REVEAL_LABEL, Kind::Ghost, cx.listener(move |_, _, _, cx| cx.reveal_path(&path)))
                             .into_any_element(),
+                        button("gm-controls", "Controls…", Kind::Ghost, cx.listener(move |this, _, _, cx| {
+                            this.open_mapping(Some(&g4));
+                            cx.notify();
+                        }))
+                        .into_any_element(),
                         button("gm-remove", "Delete…", Kind::Danger, cx.listener(move |this, _, _, cx| {
                             this.ask_delete(&g2, cx);
                         }))

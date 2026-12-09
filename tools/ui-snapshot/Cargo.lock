@@ -827,7 +827,7 @@ dependencies = [
 
 [[package]]
 name = "brambleland"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3887,6 +3887,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "libusb1-sys"
+version = "0.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "da050ade7ac4ff1ba5379af847a10a10a8e284181e060105bf8d86960ce9ce0f"
+dependencies = [
+ "cc",
+ "libc",
+ "pkg-config",
+ "vcpkg",
+]
+
+[[package]]
 name = "linebender_resource_handle"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5927,7 +5939,7 @@ dependencies = [
 
 [[package]]
 name = "retro-audio"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "audioadapter-buffers",
@@ -5938,7 +5950,7 @@ dependencies = [
 
 [[package]]
 name = "retro-common"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "crc32fast",
@@ -5955,7 +5967,7 @@ dependencies = [
 
 [[package]]
 name = "retro-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "brambleland",
@@ -5975,7 +5987,7 @@ dependencies = [
 
 [[package]]
 name = "retro-input"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "crossbeam-channel",
@@ -5983,12 +5995,13 @@ dependencies = [
  "log",
  "parking_lot",
  "retro-common",
+ "rusb",
  "serde",
 ]
 
 [[package]]
 name = "retro-video"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "image",
@@ -6055,6 +6068,16 @@ dependencies = [
  "realfft",
  "visibility",
  "windowfunctions",
+]
+
+[[package]]
+name = "rusb"
+version = "0.9.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ab9f9ff05b63a786553a4c02943b74b34a988448671001e9a27e2f0565cc05a4"
+dependencies = [
+ "libc",
+ "libusb1-sys",
 ]
 
 [[package]]
@@ -7707,6 +7730,12 @@ dependencies = [
  "num-traits",
  "wasm-bindgen",
 ]
+
+[[package]]
+name = "vcpkg"
+version = "0.2.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
 
 [[package]]
 name = "vec_map"

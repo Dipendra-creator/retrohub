@@ -40,6 +40,8 @@ zip = { version = "2", default-features = false, features = ["deflate", "deflate
 sevenz-rust = "0.6"
 libloading = "0.8"
 gilrs = "0.11"
+# Statically built libusb: the XInput pad driver on macOS (retro-input).
+rusb = { version = "0.9", features = ["vendored"] }
 cpal = "0.18"
 rubato = "5"
 audioadapter-buffers = "5.1"

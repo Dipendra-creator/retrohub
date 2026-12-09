@@ -250,9 +250,10 @@ pub type ButtonMap = BTreeMap<String, String>;
 pub struct InputConfig {
     /// RetroPad button → GPUI key name (`"z"`, `"enter"`, `"up"`, ...). Player 1.
     pub keyboard: ButtonMap,
-    /// Gamepad mapping profiles: `"default"` plus optional per-system / per-core
-    /// overrides keyed by system slug or core id. Values are gilrs button names
-    /// (`"South"`, `"East"`, `"LeftTrigger"`, `"DPadUp"`, ...).
+    /// Gamepad mapping profiles: `"default"` plus optional overrides keyed by
+    /// system slug, core id, or `"game:<library id>"` for one game (see
+    /// [`InputConfig::game_key`]). Values are gilrs button names (`"South"`,
+    /// `"East"`, `"LeftTrigger"`, `"DPadUp"`, ...).
     pub gamepad: BTreeMap<String, ButtonMap>,
     /// Stick dead-zone (0.0 ..= 0.9).
     pub deadzone: f32,
@@ -310,12 +311,30 @@ impl InputConfig {
         .collect()
     }
 
-    /// Mapping profile for a core / system, falling back to `"default"`.
-    pub fn gamepad_profile(&self, core_id: &str, system_slug: &str) -> ButtonMap {
+    /// Key of one game's own mapping profile in [`InputConfig::gamepad`].
+    pub fn game_key(game_id: &str) -> String {
+        format!("game:{game_id}")
+    }
+
+    /// Key of the profile a game plays with: the game's own, else the core's,
+    /// else the system's, else `"default"`. Empty ids are skipped.
+    pub fn profile_key(&self, game_id: Option<&str>, core_id: &str, system_slug: &str) -> String {
+        if let Some(key) = game_id.filter(|id| !id.is_empty()).map(Self::game_key) {
+            if self.gamepad.contains_key(&key) {
+                return key;
+            }
+        }
+        [core_id, system_slug]
+            .into_iter()
+            .find(|k| !k.is_empty() && self.gamepad.contains_key(*k))
+            .unwrap_or("default")
+            .to_string()
+    }
+
+    /// Mapping profile a game plays with (see [`InputConfig::profile_key`]).
+    pub fn gamepad_profile(&self, game_id: Option<&str>, core_id: &str, system_slug: &str) -> ButtonMap {
         self.gamepad
-            .get(core_id)
-            .or_else(|| self.gamepad.get(system_slug))
-            .or_else(|| self.gamepad.get("default"))
+            .get(&self.profile_key(game_id, core_id, system_slug))
             .cloned()
             .unwrap_or_else(Self::default_gamepad)
     }
@@ -666,6 +685,24 @@ mod tests {
         assert_eq!(AppearanceConfig::from_text("theme = 1"), None);
         let old: Config = toml::from_str("[general]\nsaves_next_to_rom = true\n").unwrap();
         assert_eq!(old.appearance, AppearanceConfig::default());
+    }
+
+    #[test]
+    fn game_profile_wins_over_system_and_default() {
+        let mut c = InputConfig::default();
+        let mut snes = InputConfig::default_gamepad();
+        snes.insert("a".into(), "South".into());
+        c.gamepad.insert("snes".into(), snes);
+        assert_eq!(c.profile_key(Some("g1"), "snes9x", "snes"), "snes");
+        assert_eq!(c.profile_key(None, "", ""), "default");
+
+        let mut game = InputConfig::default_gamepad();
+        game.insert("a".into(), "RightTrigger".into());
+        c.gamepad.insert(InputConfig::game_key("g1"), game);
+        assert_eq!(c.profile_key(Some("g1"), "snes9x", "snes"), "game:g1");
+        assert_eq!(c.gamepad_profile(Some("g1"), "snes9x", "snes")["a"], "RightTrigger");
+        assert_eq!(c.gamepad_profile(Some("g2"), "snes9x", "snes")["a"], "South");
+        assert_eq!(c.gamepad_profile(Some(""), "", "nes")["a"], "East");
     }
 
     #[test]

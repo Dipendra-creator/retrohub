@@ -1,11 +1,15 @@
 //! Input for RetroHub: gamepads (gilrs), keyboard state and RetroPad mapping.
 //!
 //! A background thread owns `gilrs` and keeps a table of connected pads
-//! (hot-plug aware). Pads are assigned to player ports in connection order.
+//! (hot-plug aware). On macOS a second driver (`xinput`) adds Xbox 360-protocol
+//! USB pads, which macOS itself does not support. Pads are assigned to player
+//! ports in connection order.
 //! The UI feeds keyboard state in; the emulator thread asks for a
 //! [`PortState`] snapshot once per frame (`retro_input_poll`).
 
 mod hotkey;
+#[cfg(target_os = "macos")]
+mod xinput;
 
 pub use hotkey::Hotkey;
 
@@ -35,7 +39,8 @@ enum AxisSlot {
 #[derive(Clone, Debug, Default)]
 struct PadState {
     connected: bool,
-    gilrs_id: usize,
+    /// gilrs gamepad id, or an id handed out by the XInput driver.
+    id: usize,
     name: String,
     pressed: HashSet<String>,
     /// Buttons pressed since the last snapshot (so a tap shorter than a
@@ -93,14 +98,25 @@ pub struct PadInfo {
     pub name: String,
 }
 
+/// What a pad is doing right now, for the controller test on the Controls screen.
+#[derive(Debug, Clone, Default)]
+pub struct PadLive {
+    /// gilrs button names held now.
+    pub pressed: HashSet<String>,
+    /// Left X, left Y, right X, right Y (-1 ..= 1, +Y up), then LT, RT (0 ..= 1).
+    pub axes: [f32; 6],
+}
+
 struct Shared {
     pads: RwLock<Vec<PadState>>,
-    /// gilrs id → port, in connection order.
+    /// Pad id → port, in connection order.
     ports: RwLock<Vec<Option<usize>>>,
     keys: Mutex<HashSet<String>>,
     /// Keys pressed since the last snapshot (latched for one poll).
     taps: Mutex<HashSet<String>>,
     config: RwLock<InputConfig>,
+    /// Library id of the running game, so its own mapping profile applies.
+    game: RwLock<Option<String>>,
     running: AtomicBool,
 }
 
@@ -120,9 +136,12 @@ impl InputManager {
             keys: Mutex::new(HashSet::new()),
             taps: Mutex::new(HashSet::new()),
             config: RwLock::new(config),
+            game: RwLock::new(None),
             running: AtomicBool::new(true),
         });
         let (tx, rx) = crossbeam_channel::bounded(256);
+        #[cfg(target_os = "macos")]
+        xinput::spawn(shared.clone(), tx.clone());
         let thread_shared = shared.clone();
         let spawned = std::thread::Builder::new()
             .name("retrohub-gamepad".into())
@@ -144,6 +163,12 @@ impl InputManager {
 
     pub fn config(&self) -> InputConfig {
         self.shared.config.read().clone()
+    }
+
+    /// The library id of the game being played (`None` when none is), so
+    /// [`InputManager::snapshot`] uses that game's own mapping if it has one.
+    pub fn set_game(&self, game_id: Option<String>) {
+        *self.shared.game.write() = game_id;
     }
 
     /// Keyboard key state from the UI (GPUI key names: `"z"`, `"enter"`, `"up"`).
@@ -175,20 +200,29 @@ impl InputManager {
             .enumerate()
             .filter_map(|(port, slot)| {
                 let id = (*slot)?;
-                let pad = pads.iter().find(|p| p.connected && p.gilrs_id == id)?;
+                let pad = pads.iter().find(|p| p.connected && p.id == id)?;
                 Some(PadInfo { port, name: pad.name.clone() })
             })
             .collect()
     }
 
+    /// Buttons held and axis positions of the pad on a player port.
+    pub fn live(&self, port: usize) -> Option<PadLive> {
+        let id = (*self.shared.ports.read().get(port)?)?;
+        let pads = self.shared.pads.read();
+        let pad = pads.iter().find(|p| p.connected && p.id == id)?;
+        Some(PadLive { pressed: pad.pressed.clone(), axes: pad.axes })
+    }
+
     /// Build per-port RetroPad state for a core.
     ///
-    /// `profile_keys` are the mapping profile names to try, most specific
-    /// first (core id, system slug); `"default"` is always the fallback.
+    /// The mapping profile is the running game's own (see
+    /// [`InputManager::set_game`]), else the core's (`core_id`), else the
+    /// system's (`system_slug`), else `"default"`.
     /// `analog_core` disables stick-to-D-pad for cores that read analog.
     pub fn snapshot(&self, core_id: &str, system_slug: &str, analog_core: bool) -> [PortState; MAX_PORTS] {
         let cfg = self.shared.config.read();
-        let pad_map = cfg.gamepad_profile(core_id, system_slug);
+        let pad_map = cfg.gamepad_profile(self.shared.game.read().as_deref(), core_id, system_slug);
         let reverse = invert(&pad_map);
         let deadzone = cfg.deadzone.clamp(0.0, 0.9);
         let stick_dpad = cfg.stick_as_dpad && !analog_core;
@@ -199,7 +233,7 @@ impl InputManager {
             let ports = self.shared.ports.read();
             for (port, slot) in ports.iter().enumerate() {
                 let Some(id) = *slot else { continue };
-                let Some(pad) = pads.iter_mut().find(|p| p.connected && p.gilrs_id == id) else {
+                let Some(pad) = pads.iter_mut().find(|p| p.connected && p.id == id) else {
                     continue;
                 };
                 let tapped = std::mem::take(&mut pad.tapped);
@@ -408,7 +442,7 @@ fn gamepad_thread(shared: Arc<Shared>, tx: Sender<PadEvent>) {
 
 fn with_pad(shared: &Shared, id: usize, f: impl FnOnce(&mut PadState)) {
     let mut pads = shared.pads.write();
-    if let Some(p) = pads.iter_mut().find(|p| p.connected && p.gilrs_id == id) {
+    if let Some(p) = pads.iter_mut().find(|p| p.connected && p.id == id) {
         f(p);
     }
 }
@@ -420,9 +454,9 @@ fn port_of(shared: &Shared, id: usize) -> Option<usize> {
 fn connect(shared: &Shared, id: usize, name: &str) -> Option<usize> {
     {
         let mut pads = shared.pads.write();
-        if !pads.iter().any(|p| p.connected && p.gilrs_id == id) {
+        if !pads.iter().any(|p| p.connected && p.id == id) {
             if let Some(slot) = pads.iter_mut().find(|p| !p.connected) {
-                *slot = PadState { connected: true, gilrs_id: id, name: name.to_string(), ..Default::default() };
+                *slot = PadState { connected: true, id, name: name.to_string(), ..Default::default() };
             }
         }
     }
@@ -439,7 +473,7 @@ fn disconnect(shared: &Shared, id: usize) -> String {
     let mut name = String::from("gamepad");
     {
         let mut pads = shared.pads.write();
-        if let Some(p) = pads.iter_mut().find(|p| p.connected && p.gilrs_id == id) {
+        if let Some(p) = pads.iter_mut().find(|p| p.connected && p.id == id) {
             name = p.name.clone();
             *p = PadState::default();
         }

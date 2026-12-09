@@ -55,6 +55,12 @@ impl RetroHub {
             cx.stop_propagation();
             if key == "escape" {
                 self.capture = None;
+                self.map_all = false;
+            } else if let CaptureTarget::Gamepad(button) = target {
+                // Delete clears the binding (and moves on during "Map all").
+                if key == "backspace" || key == "delete" {
+                    self.set_pad_binding(button, None);
+                }
             } else if let CaptureTarget::Keyboard(button) = target {
                 self.config.input.keyboard.insert(button.key().to_string(), key.clone());
                 self.capture = None;
@@ -330,14 +336,7 @@ impl RetroHub {
             }
             PadEvent::ButtonPressed { button, .. } => {
                 if let Some(CaptureTarget::Gamepad(rb)) = self.capture {
-                    self.config
-                        .input
-                        .gamepad
-                        .entry("default".to_string())
-                        .or_insert_with(retro_common::config::InputConfig::default_gamepad)
-                        .insert(rb.key().to_string(), button);
-                    self.capture = None;
-                    self.apply_config();
+                    self.set_pad_binding(rb, Some(button));
                     return true;
                 }
                 if self.dialog.is_some() {
@@ -371,7 +370,8 @@ impl RetroHub {
                     g.pad_held.remove(&button);
                 }
                 self.lib_pad_held.remove(&button);
-                false
+                // The controller test shows the release.
+                self.controls_visible()
             }
             PadEvent::AxisMoved { .. } => false,
         }
@@ -588,6 +588,10 @@ impl RetroHub {
             PauseItem::NextDisc => {
                 g.session.send(Command::NextDisc);
                 self.close_menu(cx);
+            }
+            PauseItem::Controls => {
+                let id = g.game_id.clone();
+                self.open_mapping(id.as_deref());
             }
             PauseItem::Settings => {
                 self.screen = Screen::Settings;

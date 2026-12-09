@@ -100,6 +100,13 @@ fn main() -> anyhow::Result<()> {
         })),
         ("14-topbar-update", Box::new(|t| { t.screen = Screen::Library; t.page_key = 0; t.toasts.clear(); })),
         ("15-updates-uptodate", Box::new(|t| { t.screen = Screen::Settings; t.update = UpdateStatus::UpToDate; })),
+        ("16-controls", Box::new(|t| { t.open_mapping(None); })),
+        ("17-controls-game-map-all", Box::new(|t| {
+            let id = t.library.games.first().map(|g| g.id.clone());
+            t.open_mapping(id.as_deref());
+            t.map_all = true;
+            t.capture = Some(CaptureTarget::Gamepad(retro_common::config::RetroButton::ALL[4]));
+        })),
     ];
     let shot = |cx: &mut HeadlessAppContext, name: &str| -> anyhow::Result<()> {
         cx.update_window(win.into(), |_, window, cx| { window.draw(cx).clear(cx); window.draw(cx).clear(cx); })?;

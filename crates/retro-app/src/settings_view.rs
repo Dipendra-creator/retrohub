@@ -11,6 +11,8 @@ use retro_common::config::{
     AppearanceConfig, CardSize, CardStyle, CornerStyle, InputConfig, RetroButton, ScaleMode, ShaderMode,
 };
 use retro_common::system::{SystemId, BIOS};
+use retro_input::{PadInfo, PadLive};
+use std::collections::HashSet;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -932,64 +934,228 @@ impl RetroHub {
 
     fn settings_input(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.pads = self.input.connected_pads();
+        // The profile of a game that has left the library: back to all games.
+        if self.map_profile != "default"
+            && !self.config.input.gamepad.contains_key(&self.map_profile)
+            && self.profile_game(&self.map_profile).is_none()
+        {
+            self.map_profile = "default".into();
+        }
+        let key = self.map_profile.clone();
+        let generic = key == "default";
+        let own = self.config.input.gamepad.contains_key(&key);
+        let pad = self.config.input.gamepad.get(&key).cloned().unwrap_or_else(|| self.inherited_profile(&key));
         let kb = self.config.input.keyboard.clone();
-        let pad = self.config.input.gamepad_profile("", "");
         let capture = self.capture;
 
-        let mut pads = div().flex().flex_col().gap_1();
-        if self.pads.is_empty() {
+        // Connected controllers, each with a live test.
+        let live: Vec<(PadInfo, PadLive)> =
+            self.pads.iter().filter_map(|p| Some((p.clone(), self.input.live(p.port)?))).collect();
+        let held: HashSet<String> = live.iter().flat_map(|(_, l)| l.pressed.iter().cloned()).collect();
+        let mut pads = div().flex().flex_col().gap_2();
+        if live.is_empty() {
             pads = pads.child(div().text_sm().text_color(c(TEXT_FAINT)).child(
                 "No controller connected. Plug one in or pair it over Bluetooth — it is picked up automatically.",
             ));
         }
-        for p in &self.pads {
-            pads = pads.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(chip(format!("Player {}", p.port + 1), GOOD))
-                    .child(div().text_sm().child(p.name.clone())),
-            );
+        for (info, l) in &live {
+            pads = pads.child(pad_tester(info, l));
         }
+
+        // Profiles: all games, the game being played, then every saved one.
+        let playing = self.game.as_ref().and_then(|g| g.game_id.as_deref()).map(InputConfig::game_key);
+        let mut saved: Vec<(String, String)> = self
+            .config
+            .input
+            .gamepad
+            .keys()
+            .chain(std::iter::once(&key))
+            .filter(|k| *k != "default" && Some(*k) != playing.as_ref())
+            .map(|k| (self.profile_label(k), k.clone()))
+            .collect();
+        saved.sort();
+        saved.dedup();
+        let mut keys = vec![("All games".to_string(), "default".to_string())];
+        if let Some(k) = &playing {
+            keys.push((format!("{} · playing", self.profile_label(k)), k.clone()));
+        }
+        keys.extend(saved);
+        let mut profiles = div().flex().flex_wrap().gap_2();
+        for (i, (label, k)) in keys.into_iter().enumerate() {
+            let active = k == key;
+            profiles = profiles.child(profile_chip(("profile", i), label, active).on_click(cx.listener(
+                move |this, _, _, cx| {
+                    this.map_profile = k.clone();
+                    this.capture = None;
+                    this.map_all = false;
+                    cx.notify();
+                },
+            )));
+        }
+        let inherited = self.profile_label(&self.inherited_key(&key));
+        let about = if generic {
+            "Used by every game that has no mapping of its own. The keyboard is player 1 in every game.".to_string()
+        } else if own {
+            format!("Only used by {}. Every other game keeps its own mapping.", self.profile_label(&key))
+        } else {
+            format!(
+                "{} uses the {inherited} mapping. Change any button below to give it a mapping of its own.",
+                self.profile_label(&key)
+            )
+        };
+
+        // "Map all buttons": which button it is waiting for.
+        let wizard = match capture {
+            Some(CaptureTarget::Gamepad(b)) if self.map_all => Some(b),
+            _ => None,
+        };
+        let banner = wizard.map(|b| {
+            let n = RetroButton::ALL.iter().position(|x| *x == b).unwrap_or(0) + 1;
+            div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .mb_2()
+                .p_3()
+                .rounded(r_lg())
+                .border_1()
+                .border_color(ca(ACCENT, 0.6))
+                .bg(ca(ACCENT, 0.1))
+                .child(
+                    div()
+                        .flex_1()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.))
+                        .child(
+                            div()
+                                .text_sm()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(format!("Press the controller button for {}", b.label())),
+                        )
+                        .child(div().text_xs().text_color(c(TEXT_DIM)).child(format!(
+                            "Button {n} of {} · Delete: no button · Esc: stop",
+                            RetroButton::ALL.len()
+                        ))),
+                )
+                .child(button(
+                    "wiz-skip",
+                    "Skip",
+                    Kind::Ghost,
+                    cx.listener(move |this, _, _, cx| {
+                        this.advance_capture(b);
+                        cx.notify();
+                    }),
+                ))
+                .child(button(
+                    "wiz-stop",
+                    "Stop",
+                    Kind::Secondary,
+                    cx.listener(|this, _, _, cx| {
+                        this.capture = None;
+                        this.map_all = false;
+                        cx.notify();
+                    }),
+                ))
+        });
 
         let mut table = div().flex().flex_col();
         table = table.child(
             div()
                 .flex()
                 .py_2()
+                .px_2()
                 .text_xs()
                 .text_color(c(TEXT_FAINT))
                 .child(div().w(px(200.)).child("RETROPAD BUTTON"))
-                .child(div().w(px(220.)).child("KEYBOARD (PLAYER 1)"))
+                .when(generic, |d| d.child(div().w(px(220.)).child("KEYBOARD (PLAYER 1)")))
                 .child(div().w(px(220.)).child("CONTROLLER")),
         );
         for (i, b) in RetroButton::ALL.into_iter().enumerate() {
             let key_label = kb.get(b.key()).map(|k| key_label(k)).unwrap_or_else(|| "—".into());
-            let pad_label = pad.get(b.key()).cloned().unwrap_or_else(|| "—".into());
+            let bound = pad.get(b.key());
+            let pad_text = bound.map(|p| pad_label(p)).unwrap_or_else(|| "—".into());
+            let lit = bound.is_some_and(|p| held.contains(p));
             let kb_capturing = capture == Some(CaptureTarget::Keyboard(b));
             let pad_capturing = capture == Some(CaptureTarget::Gamepad(b));
             table = table.child(
                 div()
                     .flex()
                     .items_center()
+                    .px_2()
                     .py(px(5.))
                     .border_b_1()
                     .border_color(c(BORDER))
+                    .when(lit, |d| d.bg(ca(ACCENT, 0.12)))
                     .child(div().w(px(200.)).text_sm().child(b.label()))
-                    .child(div().w(px(220.)).child(bind_button(("kb", i), &key_label, kb_capturing).on_click(
+                    .when(generic, |d| {
+                        d.child(div().w(px(220.)).child(bind_button(("kb", i), &key_label, kb_capturing).on_click(
+                            cx.listener(move |this, _, _, cx| {
+                                this.capture = Some(CaptureTarget::Keyboard(b));
+                                this.map_all = false;
+                                cx.notify();
+                            }),
+                        )))
+                    })
+                    .child(div().w(px(220.)).child(bind_button(("pad", i), &pad_text, pad_capturing).on_click(
                         cx.listener(move |this, _, _, cx| {
-                            this.capture = Some(CaptureTarget::Keyboard(b));
+                            this.capture = Some(CaptureTarget::Gamepad(b));
+                            this.map_all = false;
                             cx.notify();
                         }),
                     )))
-                    .child(div().w(px(220.)).child(bind_button(("pad", i), &pad_label, pad_capturing).on_click(
-                        cx.listener(move |this, _, _, cx| {
-                            this.capture = Some(CaptureTarget::Gamepad(b));
-                            cx.notify();
-                        }),
-                    ))),
+                    .when(lit, |d| d.child(chip("pressed", ACCENT))),
             );
+        }
+
+        let mut actions = div().flex().flex_wrap().gap_2().pt_3().child(button(
+            "map-all",
+            "Map all buttons",
+            Kind::Primary,
+            cx.listener(|this, _, _, cx| {
+                this.map_all = true;
+                this.capture = Some(CaptureTarget::Gamepad(RetroButton::ALL[0]));
+                cx.notify();
+            }),
+        ));
+        if generic {
+            actions = actions
+                .child(button(
+                    "reset-kb",
+                    "Reset keyboard",
+                    Kind::Ghost,
+                    cx.listener(|this, _, _, cx| {
+                        this.config.input.keyboard = InputConfig::default_keyboard();
+                        this.apply_config();
+                        cx.notify();
+                    }),
+                ))
+                .child(button(
+                    "reset-pad",
+                    "Reset controller",
+                    Kind::Ghost,
+                    cx.listener(|this, _, _, cx| {
+                        this.config.input.gamepad.insert("default".into(), InputConfig::default_gamepad());
+                        this.capture = None;
+                        this.map_all = false;
+                        this.apply_config();
+                        cx.notify();
+                    }),
+                ));
+        } else if own {
+            let k = key.clone();
+            actions = actions.child(button(
+                "use-inherited",
+                format!("Use the {inherited} mapping"),
+                Kind::Ghost,
+                cx.listener(move |this, _, _, cx| {
+                    this.config.input.gamepad.remove(&k);
+                    this.capture = None;
+                    this.map_all = false;
+                    this.apply_config();
+                    cx.notify();
+                }),
+            ));
         }
 
         let hk = self.config.hotkeys.clone();
@@ -1040,30 +1206,17 @@ impl RetroHub {
             .child(section_title("Controllers"))
             .child(pads)
             .child(section_title("Mapping"))
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(c(TEXT_FAINT))
-                    .pb_1()
-                    .child("Click a binding, then press the key or controller button to use. Esc cancels. Players 2–4 use controllers."),
-            )
+            .child(div().text_xs().text_color(c(TEXT_FAINT)).pb_1().child("Profile"))
+            .child(profiles)
+            .child(div().text_sm().text_color(c(TEXT_DIM)).pt_2().pb_2().child(about))
+            .children(banner)
+            .child(div().text_xs().text_color(c(TEXT_FAINT)).pb_1().child(if generic {
+                "Click a binding, then press the key or controller button to use. Delete clears a controller binding, Esc cancels. Players 2–4 use controllers."
+            } else {
+                "Click a binding, then press the controller button to use. Delete clears it, Esc cancels."
+            }))
             .child(table)
-            .child(
-                div()
-                    .flex()
-                    .gap_2()
-                    .pt_3()
-                    .child(button("reset-kb", "Reset keyboard", Kind::Ghost, cx.listener(|this, _, _, cx| {
-                        this.config.input.keyboard = InputConfig::default_keyboard();
-                        this.apply_config();
-                        cx.notify();
-                    })))
-                    .child(button("reset-pad", "Reset controller", Kind::Ghost, cx.listener(|this, _, _, cx| {
-                        this.config.input.gamepad.insert("default".into(), InputConfig::default_gamepad());
-                        this.apply_config();
-                        cx.notify();
-                    }))),
-            )
+            .child(actions)
             .child(section_title("Analog"))
             .child(setting_row(
                 "Stick dead-zone",
@@ -1277,6 +1430,213 @@ impl RetroHub {
             )))
             .child(list)
     }
+}
+
+impl RetroHub {
+    /// Name of a gamepad profile key for the Controls screen.
+    pub fn profile_label(&self, key: &str) -> String {
+        if key == "default" {
+            return "All games".into();
+        }
+        if let Some(id) = key.strip_prefix("game:") {
+            return self.library.get(id).map_or_else(|| "A removed game".into(), |g| g.title.clone());
+        }
+        match SystemId::from_slug(key) {
+            Some(sys) => format!("{} games", sys.name()),
+            None => format!("{} core", self.core_display_name(key)),
+        }
+    }
+}
+
+/// A profile choice on the Controls screen.
+fn profile_chip(id: impl Into<ElementId>, label: String, active: bool) -> Stateful<Div> {
+    div()
+        .id(id)
+        .px_3()
+        .py(px(5.))
+        .rounded_full()
+        .border_1()
+        .text_sm()
+        .cursor_pointer()
+        .when(active, |d| {
+            d.bg(c(ACCENT)).border_color(c(ACCENT)).text_color(c(ON_ACCENT)).font_weight(FontWeight::MEDIUM)
+        })
+        .when(!active, |d| {
+            d.bg(c(PANEL_2)).border_color(c(BORDER)).text_color(c(TEXT_DIM)).hover(|s| s.text_color(c(TEXT)))
+        })
+        .child(label)
+}
+
+/// gilrs button names the controller test has a place for.
+const TESTED_BUTTONS: [&str; 17] = [
+    "DPadUp",
+    "DPadDown",
+    "DPadLeft",
+    "DPadRight",
+    "South",
+    "East",
+    "West",
+    "North",
+    "LeftTrigger",
+    "RightTrigger",
+    "LeftTrigger2",
+    "RightTrigger2",
+    "Select",
+    "Mode",
+    "Start",
+    "LeftThumb",
+    "RightThumb",
+];
+
+/// A connected controller with a live view of its buttons, triggers and sticks.
+fn pad_tester(info: &PadInfo, live: &PadLive) -> Div {
+    let on = |name: &str| live.pressed.contains(name);
+    let key = |name: &str, label: &str| pad_key(label, on(name));
+    let group = |title: &str, items: Vec<Div>| {
+        div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child(div().text_xs().text_color(c(TEXT_FAINT)).child(title.to_uppercase()))
+            .child(div().flex().items_end().gap_1().children(items))
+    };
+    let a = live.axes;
+    let mut other: Vec<&String> = live.pressed.iter().filter(|n| !TESTED_BUTTONS.contains(&n.as_str())).collect();
+    other.sort();
+    panel()
+        .p_3()
+        .flex()
+        .flex_col()
+        .gap_3()
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(chip(format!("Player {}", info.port + 1), GOOD))
+                .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(info.name.clone())),
+        )
+        .child(div().text_xs().text_color(c(TEXT_DIM)).child("Press any button or move a stick to test it."))
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_end()
+                .gap_5()
+                .child(group(
+                    "D-pad",
+                    vec![key("DPadUp", "↑"), key("DPadDown", "↓"), key("DPadLeft", "←"), key("DPadRight", "→")],
+                ))
+                .child(group("Face", vec![key("South", "A"), key("East", "B"), key("West", "X"), key("North", "Y")]))
+                .child(group("Bumpers", vec![key("LeftTrigger", "LB"), key("RightTrigger", "RB")]))
+                .child(group(
+                    "Triggers",
+                    vec![trigger_meter("LT", a[4], on("LeftTrigger2")), trigger_meter("RT", a[5], on("RightTrigger2"))],
+                ))
+                .child(group("Middle", vec![key("Select", "Back"), key("Mode", "Guide"), key("Start", "Start")]))
+                .child(group(
+                    "Sticks",
+                    vec![stick_view("L3", a[0], a[1], on("LeftThumb")), stick_view("R3", a[2], a[3], on("RightThumb"))],
+                ))
+                .when(!other.is_empty(), |d| {
+                    d.child(group("Other", other.into_iter().map(|n| pad_key(&pad_label(n), true)).collect()))
+                }),
+        )
+}
+
+/// One button of the controller test, lit while held.
+fn pad_key(label: &str, on: bool) -> Div {
+    div()
+        .min_w(px(30.))
+        .h(px(26.))
+        .px_2()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(r_md())
+        .border_1()
+        .text_xs()
+        .font_weight(FontWeight::SEMIBOLD)
+        .when(on, |d| {
+            d.bg(c(ACCENT)).border_color(c(ACCENT)).text_color(c(ON_ACCENT)).shadow(glow(ACCENT, 0.35, 10.0, 0.0))
+        })
+        .when(!on, |d| d.bg(c(PANEL_2)).border_color(c(BORDER)).text_color(c(TEXT_DIM)))
+        .child(label.to_string())
+}
+
+/// An analog trigger: its button, and how far it is pulled (0 ..= 1).
+fn trigger_meter(label: &str, value: f32, on: bool) -> Div {
+    const W: f32 = 56.0;
+    div().flex().items_center().gap_1().child(pad_key(label, on)).child(
+        div()
+            .w(px(W))
+            .h(px(8.))
+            .rounded_full()
+            .bg(c(PANEL_2))
+            .border_1()
+            .border_color(c(BORDER))
+            .child(div().h_full().w(px((W - 2.0) * value.clamp(0.0, 1.0))).rounded_full().bg(c(ACCENT))),
+    )
+}
+
+/// An analog stick: a dot at its position (-1 ..= 1, +Y up), and its click.
+fn stick_view(label: &str, x: f32, y: f32, clicked: bool) -> Div {
+    const SIZE: f32 = 52.0;
+    const DOT: f32 = 12.0;
+    let travel = SIZE - DOT - 2.0;
+    let left = (x.clamp(-1.0, 1.0) + 1.0) / 2.0 * travel;
+    let top = (1.0 - y.clamp(-1.0, 1.0)) / 2.0 * travel;
+    let moved = x.abs() > 0.2 || y.abs() > 0.2;
+    div()
+        .flex()
+        .items_end()
+        .gap_1()
+        .child(
+            div()
+                .relative()
+                .size(px(SIZE))
+                .rounded_full()
+                .bg(c(PANEL_2))
+                .border_1()
+                .border_color(if moved { ca(ACCENT, 0.7) } else { c(BORDER) })
+                .child(div().absolute().left(px(left)).top(px(top)).size(px(DOT)).rounded_full().bg(if moved {
+                    c(ACCENT)
+                } else {
+                    c(TEXT_FAINT)
+                })),
+        )
+        .child(pad_key(label, clicked))
+}
+
+/// Readable name for a gilrs button name (Xbox labels; position for the face
+/// buttons, which differ between pads).
+pub fn pad_label(name: &str) -> String {
+    let s = match name {
+        "South" => "A (bottom)",
+        "East" => "B (right)",
+        "West" => "X (left)",
+        "North" => "Y (top)",
+        "LeftTrigger" => "LB",
+        "RightTrigger" => "RB",
+        "LeftTrigger2" => "LT",
+        "RightTrigger2" => "RT",
+        "LeftThumb" => "Left stick click",
+        "RightThumb" => "Right stick click",
+        "Select" => "Back / View",
+        "Start" => "Start / Menu",
+        "Mode" => "Guide / Home",
+        "DPadUp" => "D-pad ↑",
+        "DPadDown" => "D-pad ↓",
+        "DPadLeft" => "D-pad ←",
+        "DPadRight" => "D-pad →",
+        other => {
+            return match other.strip_prefix("Code(").and_then(|r| r.strip_suffix(')')) {
+                Some(n) => format!("Button {n}"),
+                None => other.to_string(),
+            }
+        }
+    };
+    s.to_string()
 }
 
 fn bind_button(id: impl Into<ElementId>, label: &str, capturing: bool) -> Stateful<Div> {

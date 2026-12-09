@@ -87,7 +87,8 @@ own folder.
 <img src="docs/media/icons/controllers.svg" width="44" alt=""><br>
 <b>Keyboard and controllers</b><br>
 Up to four controllers with hot-plugging: Xbox, DualShock 4, DualSense, Switch Pro and most USB
-pads. Remap any binding by clicking it and pressing a key or button. A controls card shows the
+pads, plus Xbox 360-style "for PC" pads that macOS itself does not support. Remap any binding by
+clicking it and pressing a key or button, for all games or just one. A controls card shows the
 keys whenever a game starts.
 </td>
 </tr>
@@ -318,16 +319,26 @@ arrow keys, Return and Backspace, or a controller.
 ### Controllers
 
 1. **Connect** a controller over USB or Bluetooth. RetroHub shows a message when it connects,
-   with no restart needed. Controllers can come and go at any time.
+   with no restart needed. Controllers can come and go at any time. On macOS, RetroHub has its own
+   driver for USB pads that use the Xbox 360 protocol (many third-party pads sold "for PC", such
+   as the PowerA Battle Dragon), which macOS does not recognise. Quit Steam or any other app that
+   is using such a pad first.
 2. **Players.** Controllers take players 1–4 in the order they connect. The keyboard always
    drives player 1 as well. If a controller disconnects mid-game, the game pauses.
-3. **Remap** in **Settings → Controls**: click a binding and press the button or key you want
-   (Esc cancels). Mappings use button positions (South = bottom face button), so they suit Xbox,
+3. **Test** in **Settings → Controls**: each connected controller shows its buttons, triggers
+   and sticks lighting up as you use them.
+4. **Remap** in **Settings → Controls**: click a binding and press the button or key you want
+   (Delete clears a controller binding, Esc cancels), or **Map all buttons** to be asked for each
+   one in turn. Mappings use button positions (South = bottom face button), so they suit Xbox,
    PlayStation and Nintendo layouts alike.
-4. **Analog.** *Stick dead-zone* sets how far a stick must move before it counts. *Use left
+5. **One game's controls.** Pick a game's profile above the mapping (open it from the game's ⋯
+   menu → **Controls…**, or in game from the pause menu → **Controller mapping**). The game uses
+   the mapping for all games until you change a button there; **Use the All games mapping**
+   removes its own again.
+6. **Analog.** *Stick dead-zone* sets how far a stick must move before it counts. *Use left
    stick as D-pad* lets you play 2D consoles with the stick. Consoles with analog support get the
    real stick values regardless.
-5. **In game**, press **Select + Start** together, or the Home / Guide button, to open the pause
+7. **In game**, press **Select + Start** together, or the Home / Guide button, to open the pause
    menu.
 
 ### Disc games
@@ -550,7 +561,7 @@ GPUI element draws them.
 |---|---|
 | `retro-common` | Console and core tables, BIOS checks, ROM detection, archives, config, library, paths, mod packs, release and version checks |
 | `retro-core` | Loads cores (`libloading`), implements the libretro API, runs the emulator thread, OpenGL contexts (CGL on macOS, WGL on Windows), crash guard (signals on macOS, structured exceptions on Windows) |
-| `retro-input` | Keyboard state and gamepads (`gilrs`), mapped to RetroPad ports |
+| `retro-input` | Keyboard state and gamepads (`gilrs`, plus a libusb XInput driver on macOS), mapped to RetroPad ports |
 | `retro-audio` | `cpal` output, lock-free ring buffer, `rubato` resampler with dynamic rate control |
 | `retro-video` | Pixel-format conversion, scaling, and CRT / scanline filters |
 | `retro-app` | The GPUI application: library, game view, pause menu, settings, self-updater |

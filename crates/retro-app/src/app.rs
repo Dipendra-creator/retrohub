@@ -6,7 +6,7 @@ use crate::images::ImageCache;
 use crate::viewport::ViewportState;
 use gpui_kit::*;
 use retro_common::bios::{self, MissingBios};
-use retro_common::config::{RetroButton, ShaderMode};
+use retro_common::config::{ButtonMap, InputConfig, RetroButton, ShaderMode};
 use retro_common::library::{GameEntry, Library};
 use retro_common::mods::{self, ModDef, ModPack, ModState};
 use retro_common::romdb::RomDb;
@@ -197,6 +197,7 @@ pub enum PauseItem {
     Speed,
     CoreOptions,
     NextDisc,
+    Controls,
     Settings,
     Quit,
 }
@@ -213,6 +214,7 @@ impl PauseItem {
             PauseItem::Speed => "Game speed",
             PauseItem::CoreOptions => "Core options",
             PauseItem::NextDisc => "Change disc",
+            PauseItem::Controls => "Controller mapping",
             PauseItem::Settings => "Settings",
             PauseItem::Quit => "Quit to library",
         }
@@ -267,6 +269,7 @@ impl RunningGame {
         if self.info.as_ref().is_some_and(|i| i.disc_count > 1) {
             v.push(PauseItem::NextDisc);
         }
+        v.push(PauseItem::Controls);
         v.push(PauseItem::Settings);
         v.push(PauseItem::Quit);
         v
@@ -342,6 +345,11 @@ pub struct RetroHub {
     pub toasts: Vec<Toast>,
     pub dialog: Option<Dialog>,
     pub capture: Option<CaptureTarget>,
+    /// Controls screen: the gamepad profile being edited (`"default"` or a
+    /// game's, see `InputConfig::game_key`).
+    pub map_profile: String,
+    /// Controls screen: "Map all buttons" is stepping through every button.
+    pub map_all: bool,
     pub pads: Vec<PadInfo>,
     pub scanning: bool,
     pub bios_cache: Option<(Instant, Vec<bios::BiosStatus>)>,
@@ -447,6 +455,8 @@ impl RetroHub {
             toasts: Vec::new(),
             dialog: None,
             capture: None,
+            map_profile: "default".into(),
+            map_all: false,
             pads: Vec::new(),
             scanning: false,
             bios_cache: None,
@@ -636,6 +646,8 @@ impl RetroHub {
 
         // Download progress.
         changed |= matches!(self.update, UpdateStatus::Downloading(_));
+        // The controller test follows the sticks live.
+        changed |= self.controls_visible() && !self.pads.is_empty();
 
         // While a game runs the view redraws every frame anyway.
         if (changed && self.game.is_none()) || !self.pending_nav.is_empty() {
@@ -793,6 +805,74 @@ impl RetroHub {
             g.session.send(Command::SetMuted(self.config.audio.muted));
         }
         self.mark_config_dirty();
+    }
+
+    /// Settings → Controls is on screen.
+    pub fn controls_visible(&self) -> bool {
+        self.screen == Screen::Settings && self.settings_tab == SettingsTab::Input
+    }
+
+    /// Open Settings → Controls on one game's mapping (`None`: all games).
+    pub fn open_mapping(&mut self, game_id: Option<&str>) {
+        self.screen = Screen::Settings;
+        self.settings_tab = SettingsTab::Input;
+        self.map_profile = game_id.map_or_else(|| "default".to_string(), InputConfig::game_key);
+        self.capture = None;
+        self.map_all = false;
+        self.dialog = None;
+    }
+
+    /// The library game a profile key belongs to (`"game:<id>"`).
+    pub fn profile_game(&self, key: &str) -> Option<&GameEntry> {
+        self.library.get(key.strip_prefix("game:")?)
+    }
+
+    /// The mapping a profile starts from before it has buttons of its own: for
+    /// a game, what it would play with now (its core's, system's or the
+    /// generic profile); otherwise the generic profile.
+    pub fn inherited_profile(&self, key: &str) -> ButtonMap {
+        self.config.input.gamepad.get(&self.inherited_key(key)).cloned().unwrap_or_else(InputConfig::default_gamepad)
+    }
+
+    /// Key of the profile [`Self::inherited_profile`] copies.
+    pub fn inherited_key(&self, key: &str) -> String {
+        match self.profile_game(key) {
+            Some(game) => {
+                let core = self.core_for(game, None).unwrap_or_default();
+                self.config.input.profile_key(None, &core, game.system.slug())
+            }
+            None => "default".into(),
+        }
+    }
+
+    /// Bind (or with `None` unbind) a RetroPad button in the profile being
+    /// edited, creating that profile from [`Self::inherited_profile`] first.
+    /// During "Map all buttons" this moves on to the next button.
+    pub fn set_pad_binding(&mut self, b: RetroButton, pad_button: Option<String>) {
+        let key = self.map_profile.clone();
+        if !self.config.input.gamepad.contains_key(&key) {
+            let start = self.inherited_profile(&key);
+            self.config.input.gamepad.insert(key.clone(), start);
+        }
+        if let Some(map) = self.config.input.gamepad.get_mut(&key) {
+            match pad_button {
+                Some(p) => map.insert(b.key().to_string(), p),
+                None => map.remove(b.key()),
+            };
+        }
+        self.advance_capture(b);
+        self.apply_config();
+    }
+
+    /// Button `b` is done: during "Map all buttons" wait for the next one,
+    /// otherwise stop waiting.
+    pub fn advance_capture(&mut self, b: RetroButton) {
+        let next = RetroButton::ALL.iter().position(|x| *x == b).and_then(|i| RetroButton::ALL.get(i + 1));
+        self.capture = match next {
+            Some(n) if self.map_all => Some(CaptureTarget::Gamepad(*n)),
+            _ => None,
+        };
+        self.map_all &= self.capture.is_some();
     }
 
     /// Stop the game and write everything to disk (window close / quit).
@@ -1119,6 +1199,7 @@ impl RetroHub {
             no_audio: false,
         };
 
+        self.input.set_game(Some(game.id.clone()));
         match Session::start(cfg) {
             Ok(session) => {
                 {
@@ -1173,7 +1254,10 @@ impl RetroHub {
                 self.input.release_all_keys();
                 window.focus(&self.focus, cx);
             }
-            Err(e) => self.toast(format!("Could not start the game: {e:#}"), ToastKind::Error),
+            Err(e) => {
+                self.input.set_game(self.game.as_ref().and_then(|g| g.game_id.clone()));
+                self.toast(format!("Could not start the game: {e:#}"), ToastKind::Error);
+            }
         }
         cx.notify();
     }
@@ -1218,6 +1302,7 @@ impl RetroHub {
     }
 
     pub fn finish_game(&mut self, g: RunningGame, secs: u64, window: &mut Window, cx: &mut Context<Self>) {
+        self.input.set_game(None);
         if let Some(id) = &g.game_id {
             self.library.record_playtime(id, secs);
             self.mark_library_dirty();

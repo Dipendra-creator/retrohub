@@ -343,6 +343,9 @@ pub struct HotkeyConfig {
     pub slot_modifier: String,
     pub reset: String,
     pub fast_forward: String,
+    /// Game speed one step down / up (see the pause menu's "Game speed").
+    pub speed_down: String,
+    pub speed_up: String,
     pub screenshot: String,
     pub toggle_fps: String,
     pub mute: String,
@@ -361,6 +364,8 @@ impl Default for HotkeyConfig {
             slot_modifier: "shift".into(),
             reset: "shift-r".into(),
             fast_forward: "shift-f".into(),
+            speed_down: "[".into(),
+            speed_up: "]".into(),
             screenshot: "shift-s".into(),
             toggle_fps: "f3".into(),
             mute: "f9".into(),

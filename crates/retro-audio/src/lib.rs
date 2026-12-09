@@ -62,6 +62,11 @@ pub struct AudioSink {
     shared: Arc<AudioShared>,
     out_rate: u32,
     target_frames: usize,
+    /// The core's sample rate and the game speed: the core's audio is played
+    /// as if recorded at `core_rate * speed`, so it stays in step with the
+    /// picture at any speed (lower and slower, or higher and faster).
+    core_rate: f64,
+    speed: f64,
     scratch_in: Vec<f32>,
     scratch_out: Vec<f32>,
     fast_forward: bool,
@@ -94,6 +99,8 @@ impl AudioSink {
             shared,
             out_rate,
             target_frames,
+            core_rate: core_rate.max(1000.0),
+            speed: 1.0,
             scratch_in: Vec::with_capacity(8192),
             scratch_out: Vec::with_capacity(16384),
             fast_forward: false,
@@ -116,9 +123,23 @@ impl AudioSink {
     /// The core changed its sample rate (`SET_SYSTEM_AV_INFO`).
     pub fn set_core_rate(&mut self, rate: f64) {
         if rate > 1000.0 {
-            self.resampler = Resampler::new(rate, self.out_rate as f64);
+            self.core_rate = rate;
+            self.resampler = Resampler::new(rate * self.speed, self.out_rate as f64);
             self.warmup = WARMUP_PUSHES;
         }
+    }
+
+    /// Game speed (1.0 = normal): the audio is stretched to match.
+    pub fn set_speed(&mut self, speed: f64) {
+        if speed > 0.0 && speed != self.speed {
+            self.speed = speed;
+            self.resampler = Resampler::new(self.core_rate * speed, self.out_rate as f64);
+        }
+    }
+
+    /// The latency the queue is kept at.
+    pub fn target_ms(&self) -> f32 {
+        self.target_frames as f32 * 1000.0 / self.out_rate as f32
     }
 
     pub fn set_fast_forward(&mut self, on: bool) {

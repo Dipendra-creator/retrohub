@@ -37,6 +37,9 @@ pub struct GameEntry {
     /// Preferred core for this one game (overrides the per-system choice).
     #[serde(default)]
     pub core_override: Option<String>,
+    /// Game speed chosen for this game (`None` = normal).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed: Option<f32>,
 }
 
 impl GameEntry {
@@ -64,6 +67,7 @@ impl GameEntry {
             favorite: false,
             added: crate::unix_now(),
             core_override: None,
+            speed: None,
         })
     }
 

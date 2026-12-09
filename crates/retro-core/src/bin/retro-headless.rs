@@ -7,6 +7,7 @@
 //!     --press start@150-160 --press a@200-260 --state-test 400
 //! ```
 //! Buttons: up down left right a b x y l r l2 r2 start select.
+//! `--load-state file.state` starts from a RetroHub save state.
 //!
 //! Mods / RAM (addresses in system RAM, decimal or 0x hex):
 //! `--freeze 0x75a=8` (every frame), `--freeze 0x9f=0xfc@a` (while A is held),
@@ -57,6 +58,7 @@ fn main() -> Result<()> {
     let mut presses: Vec<Press> = Vec::new();
     let mut system = String::from("unknown");
     let mut state_test: Option<u64> = None;
+    let mut load_state: Option<PathBuf> = None;
     let mut fast = false;
     let mut bios: Option<PathBuf> = None;
     let mut options: HashMap<String, String> = HashMap::new();
@@ -78,6 +80,7 @@ fn main() -> Result<()> {
             "--bios" => bios = Some(PathBuf::from(val()?)),
             "--fast" => fast = true,
             "--state-test" => state_test = Some(val()?.parse()?),
+            "--load-state" => load_state = Some(PathBuf::from(val()?)),
             "--option" => {
                 let v = val()?;
                 let (k, x) = v.split_once('=').context("--option key=value")?;
@@ -150,7 +153,11 @@ fn main() -> Result<()> {
     let keymap = InputConfig::default_keyboard();
     let input = InputManager::new(InputConfig::default());
     let tmp = std::env::temp_dir().join("retrohub-headless");
-    std::fs::create_dir_all(&tmp)?;
+    std::fs::create_dir_all(tmp.join("states"))?;
+    if let Some(p) = &load_state {
+        // The session loads `auto.state` from its states folder at start.
+        std::fs::copy(p, tmp.join("states/auto.state")).with_context(|| format!("could not read {}", p.display()))?;
+    }
     let cfg = SessionConfig {
         core_id: retro_core::core::core_id_from_path(&core),
         core_path: core,
@@ -169,7 +176,7 @@ fn main() -> Result<()> {
         muted: true,
         latency_ms: 64,
         filter: FilterMode::Smooth,
-        auto_load_state: false,
+        auto_load_state: load_state.is_some(),
         auto_save_state: false,
         input: Some(input.clone()),
         max_frames: Some(frames),

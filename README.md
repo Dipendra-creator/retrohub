@@ -290,6 +290,7 @@ shows the same list.
 | Slot 1–9 / 10 | ⇧1 … ⇧9 / ⇧0 |
 | Reset | ⇧R |
 | Fast-forward 2× | ⇧F |
+| Game speed slower / faster | [ / ] |
 | Screenshot | ⇧S |
 | Fullscreen | F11 · ⌃⌘F (Mac) · Alt+Enter (Win) |
 | FPS overlay | F3 |

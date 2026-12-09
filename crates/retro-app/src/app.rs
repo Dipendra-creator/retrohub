@@ -194,6 +194,7 @@ pub enum PauseItem {
     LoadState,
     Reset,
     Screenshot,
+    Speed,
     CoreOptions,
     NextDisc,
     Settings,
@@ -209,6 +210,7 @@ impl PauseItem {
             PauseItem::LoadState => "Load state",
             PauseItem::Reset => "Reset",
             PauseItem::Screenshot => "Screenshot",
+            PauseItem::Speed => "Game speed",
             PauseItem::CoreOptions => "Core options",
             PauseItem::NextDisc => "Change disc",
             PauseItem::Settings => "Settings",
@@ -232,6 +234,8 @@ pub struct RunningGame {
     pub index: usize,
     pub slot: u8,
     pub fast_forward: bool,
+    /// Game speed (1.0 = normal).
+    pub speed: f32,
     pub started: Instant,
     pub entered_fullscreen: bool,
     /// Pad buttons currently held (for the Select+Start menu combo).
@@ -254,6 +258,7 @@ impl RunningGame {
             PauseItem::LoadState,
             PauseItem::Reset,
             PauseItem::Screenshot,
+            PauseItem::Speed,
             PauseItem::CoreOptions,
         ];
         if self.mods.is_some() {
@@ -1134,6 +1139,10 @@ impl RetroHub {
                     log::info!("mod pack {} ({} mods) for {}", p.id, p.mods.len(), game.title);
                     session.send(Command::Watch(p.live_addrs()));
                 }
+                let speed = game.speed.unwrap_or(1.0);
+                if speed != 1.0 {
+                    session.send(Command::SetSpeed(speed));
+                }
                 self.game = Some(RunningGame {
                     session,
                     game_id: Some(game.id.clone()),
@@ -1149,6 +1158,7 @@ impl RetroHub {
                     index: 0,
                     slot: 1,
                     fast_forward: false,
+                    speed,
                     started: Instant::now(),
                     entered_fullscreen,
                     pad_held: HashSet::new(),

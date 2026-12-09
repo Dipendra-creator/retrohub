@@ -1010,6 +1010,8 @@ impl RetroHub {
             ("Pick save slot", format!("{}-1 … {}-9, {}-0 = 10", hk.slot_modifier, hk.slot_modifier, hk.slot_modifier)),
             ("Reset", hk.reset.clone()),
             ("Fast-forward (2×)", hk.fast_forward.clone()),
+            ("Game speed: slower", hk.speed_down.clone()),
+            ("Game speed: faster", hk.speed_up.clone()),
             ("Screenshot", hk.screenshot.clone()),
             ("Show FPS", hk.toggle_fps.clone()),
             ("Mute", hk.mute.clone()),

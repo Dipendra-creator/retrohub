@@ -30,6 +30,7 @@ impl RetroHub {
         let stats = g.session.stats.clone();
         let fps = stats.fps();
         let ff = g.fast_forward;
+        let speed = g.speed;
         let menu_open = g.menu_open;
         let waiting = self.viewport.borrow().image.is_none();
         let title = g.title.clone();
@@ -53,12 +54,15 @@ impl RetroHub {
             );
         }
 
-        if show_fps || ff || muted {
+        if show_fps || ff || muted || speed != 1.0 {
             let mut bar = div().absolute().top_2().left_2().flex().gap_1();
             if show_fps {
                 let info = g.info.as_ref();
                 let res = info.map(|i| format!(" · {}×{}", i.base_size.0, i.base_size.1)).unwrap_or_default();
                 bar = bar.child(osd(format!("{fps:.1} FPS{res} · audio {:.0} ms", stats.audio_ms())));
+            }
+            if speed != 1.0 {
+                bar = bar.child(osd(format!("Speed {}", retro_core::speed_label(speed))));
             }
             if ff {
                 bar = bar.child(osd("▶▶ 2×".into()));
@@ -214,6 +218,31 @@ impl RetroHub {
                 PauseItem::Mods if g.mods_active() > 0 => Some(format!("{} on", g.mods_active())),
                 _ => None,
             };
+            // Game speed: ◀ 1× ▶ (the arrows, Left / Right or the [ ] keys change it).
+            let speed = (item == PauseItem::Speed).then(|| {
+                let arrow = |id: &'static str, glyph: &'static str, steps: i32| {
+                    div()
+                        .id(id)
+                        .px_2()
+                        .rounded(r_md())
+                        .cursor_pointer()
+                        .hover(|s| s.bg(c(PANEL_2)).text_color(c(TEXT)))
+                        .child(glyph)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.step_speed(steps);
+                            cx.notify();
+                        }))
+                };
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .text_sm()
+                    .child(arrow("speed-down", "◀", -1))
+                    .child(div().min_w(px(44.)).flex().justify_center().child(retro_core::speed_label(g.speed)))
+                    .child(arrow("speed-up", "▶", 1))
+            });
             list = list.child(
                 div()
                     .id(("menu", i))
@@ -241,7 +270,8 @@ impl RetroHub {
                             .child(div().text_sm().child(item.label()))
                             .when_some(badge, |d, b| d.child(chip(b, if active { ON_ACCENT } else { GOOD }))),
                     )
-                    .when_some(shortcut, |d, s| d.child(kbd(s))),
+                    .when_some(shortcut, |d, s| d.child(kbd(s)))
+                    .when_some(speed, |d, s| d.child(s)),
             );
         }
         div()

@@ -8,7 +8,8 @@
 //!     retro_run()              // core calls video/audio/input callbacks
 //!     push audio → AudioSink   // resampled to 48 kHz, cpal callback drains it
 //!     frame → filter → channel // bounded(2), the UI presents the newest
-//!     sleep until next frame   // spin_sleep, core FPS (or 2× when fast-forwarding)
+//!     sleep until next frame   // spin_sleep, core FPS × game speed (× 2 when fast-forwarding);
+//!                              // audio-paced cores (Play!) keep the audio queue at its target instead
 //! }
 //! ```
 
@@ -80,6 +81,8 @@ pub enum Command {
     SaveState(u8),
     LoadState(u8),
     SetFastForward(bool),
+    /// Game speed (1.0 = normal; see [`crate::SPEEDS`]).
+    SetSpeed(f32),
     Screenshot,
     SetFilter(FilterMode),
     SetVolume(f32),
@@ -288,6 +291,12 @@ struct Runner {
     filter: FilterMode,
     paused: bool,
     fast_forward: bool,
+    /// Game speed (1.0 = normal).
+    speed: f64,
+    /// Paced by the audio clock rather than the frame rate ([`crate::paces_by_audio`]).
+    audio_paced: bool,
+    /// When the core last produced audio (audio pacing needs a steady stream).
+    audio_seen: Option<Instant>,
     last_frame: VideoFrame,
     rotated: VideoFrame,
     seq: u64,
@@ -502,6 +511,9 @@ fn run_session(
         audio,
         paused: false,
         fast_forward: false,
+        speed: 1.0,
+        audio_paced: crate::paces_by_audio(&cfg.core_id),
+        audio_seen: None,
         last_frame: VideoFrame::default(),
         rotated: VideoFrame::default(),
         seq: 0,
@@ -794,8 +806,12 @@ impl Runner {
             if self.cfg.unthrottled {
                 continue;
             }
-            let speed = if self.fast_forward { 2.0 } else { 1.0 };
+            let speed = self.speed * if self.fast_forward { 2.0 } else { 1.0 };
             let frame_dur = Duration::from_secs_f64(1.0 / (self.fps * speed));
+            if self.pace_by_audio(frame_dur) {
+                next = Instant::now();
+                continue;
+            }
             next += frame_dur;
             let now = Instant::now();
             if next > now {
@@ -805,6 +821,29 @@ impl Runner {
                 next = now;
             }
         }
+    }
+
+    /// Audio-paced cores: wait until the audio queue is back at its target,
+    /// since the device plays it at exactly real-time speed (scaled by the game
+    /// speed, which the sink applies). Each call then lasts as long as the
+    /// audio the core made, whatever the number of vblanks it emulated.
+    /// Returns `false` (use the frame timer) for other cores, while
+    /// fast-forwarding, and while the core is silent or audio is off.
+    fn pace_by_audio(&mut self, frame_dur: Duration) -> bool {
+        let streaming = self.audio_seen.is_some_and(|t| t.elapsed() < Duration::from_millis(500));
+        if !self.audio_paced || self.fast_forward || !streaming || !self.audio.is_active() {
+            return false;
+        }
+        // Over target: wait for the device to play the excess, but never stall
+        // longer than a few frames (the device stopped, or a burst of audio).
+        // Under target: run the next frame at once. Play! renders inside
+        // `retro_run`, so any idle time here would be lost on heavy scenes.
+        let excess_ms = (self.audio.buffered_ms() - self.audio.target_ms()).max(0.0);
+        let wait = Duration::from_secs_f32(excess_ms / 1000.0).min(frame_dur * 4);
+        if !wait.is_zero() {
+            spin_sleep::sleep(wait);
+        }
+        true
     }
 
     /// Returns `false` when the session should end.
@@ -859,6 +898,13 @@ impl Runner {
                 self.audio.set_fast_forward(on);
                 self.stats.fast_forward.store(on, Ordering::Relaxed);
                 with_state(|s| s.fast_forward = on);
+            }
+            Command::SetSpeed(speed) => {
+                let speed = f64::from(speed).clamp(0.1, 4.0);
+                if speed != self.speed {
+                    self.speed = speed;
+                    self.audio.set_speed(speed);
+                }
             }
             Command::Screenshot => match self.screenshot() {
                 Ok(p) => {
@@ -981,7 +1027,8 @@ impl Runner {
         if let Some(cb) = with_state(|s| s.frame_time_cb.as_ref().map(|c| (c.callback, c.reference))).flatten() {
             let elapsed = self.last_run.elapsed().as_micros() as i64;
             self.last_run = Instant::now();
-            let usec = if self.fast_forward || elapsed <= 0 { cb.1 } else { elapsed.min(cb.1 * 4) };
+            let scaled = (elapsed as f64 * self.speed) as i64;
+            let usec = if self.fast_forward || scaled <= 0 { cb.1 } else { scaled.min(cb.1 * 4) };
             if let Some(f) = cb.0 {
                 // SAFETY: core-provided callback.
                 unsafe { f(usec) };
@@ -1015,6 +1062,9 @@ impl Runner {
             }
             self.rotated.aspect = 0.0;
         });
+        if !audio.is_empty() {
+            self.audio_seen = Some(Instant::now());
+        }
         self.audio.push(&audio);
         audio.clear();
         with_state(|s| {

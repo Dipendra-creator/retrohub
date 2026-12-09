@@ -225,6 +225,14 @@ impl RetroHub {
                 self.toggle_fast_forward();
                 return;
             }
+            if mods.matches(&hk.speed_down, key) {
+                self.step_speed(-1);
+                return;
+            }
+            if mods.matches(&hk.speed_up, key) {
+                self.step_speed(1);
+                return;
+            }
             if mods.matches(&hk.screenshot, key) {
                 self.game_cmd(|_| Command::Screenshot);
                 return;
@@ -382,6 +390,29 @@ impl RetroHub {
         }
     }
 
+    /// One step slower (`-1`) or faster (`1`) through [`retro_core::SPEEDS`].
+    pub fn step_speed(&mut self, steps: i32) {
+        if let Some(g) = &self.game {
+            self.set_speed(retro_core::step_speed(g.speed, steps));
+        }
+    }
+
+    /// Run the game at `speed` (1.0 = normal) and remember it for this game.
+    pub fn set_speed(&mut self, speed: f32) {
+        let Some(g) = &mut self.game else { return };
+        if g.speed != speed {
+            g.speed = speed;
+            g.session.send(Command::SetSpeed(speed));
+            let id = g.game_id.clone();
+            if let Some(entry) = id.and_then(|id| self.library.get_mut(&id)) {
+                entry.speed = (speed != 1.0).then_some(speed);
+                self.mark_library_dirty();
+            }
+        }
+        let note = if speed == 1.0 { " (normal)" } else { "" };
+        self.toast(format!("Game speed {}{note}", retro_core::speed_label(speed)), ToastKind::Info);
+    }
+
     pub fn toggle_mute(&mut self) {
         self.config.audio.muted = !self.config.audio.muted;
         if let Some(g) = &self.game {
@@ -449,6 +480,9 @@ impl RetroHub {
                         let item = items[g.index.min(items.len() - 1)];
                         self.activate_menu_item(item, window, cx);
                         return;
+                    }
+                    Nav::Left | Nav::Right if items[g.index.min(items.len() - 1)] == PauseItem::Speed => {
+                        self.step_speed(if nav == Nav::Left { -1 } else { 1 });
                     }
                     _ => {}
                 }
@@ -545,6 +579,8 @@ impl RetroHub {
                 self.close_menu(cx);
             }
             PauseItem::Screenshot => g.session.send(Command::Screenshot),
+            // Left / Right change it; Enter puts it back to normal.
+            PauseItem::Speed => self.set_speed(1.0),
             PauseItem::CoreOptions => {
                 g.page = PausePage::Options;
                 g.index = 0;

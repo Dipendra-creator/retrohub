@@ -25,6 +25,7 @@ New-Item -ItemType Directory -Force -Path (Join-Path $stage 'scripts'), (Join-Pa
 
 Copy-Item "target\$target\release\retrohub.exe" (Join-Path $stage 'RetroHub.exe')
 Copy-Item README.md $stage
+Copy-Item LICENSE (Join-Path $stage 'LICENSE.txt')
 Copy-Item docs\*.md (Join-Path $stage 'docs')
 Copy-Item scripts\download-cores.ps1 (Join-Path $stage 'scripts')
 @"
@@ -38,6 +39,10 @@ RetroHub $version for Windows (x64)
 3. Drop a game file onto the window, or put games in %APPDATA%\RetroHub\roms
 
 See README.md for BIOS files, controls and controllers.
+RetroHub is free software under the GNU GPL v3 or later (LICENSE.txt).
+Source code: https://github.com/Dipendra-creator/retrohub
+RetroHub ships no games, BIOS files or emulator cores. Cores you download
+are separate programs under their own licenses.
 "@ | Set-Content -Encoding UTF8 (Join-Path $stage 'READ ME FIRST.txt')
 
 $zip = Join-Path 'dist' "$name.zip"

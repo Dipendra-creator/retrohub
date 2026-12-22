@@ -703,8 +703,8 @@ mod tests {
     #[test]
     fn titles() {
         assert_eq!(clean_title("Sonic the Hedgehog (USA, Europe) [!]"), "Sonic the Hedgehog");
-        assert_eq!(clean_title("Tekken_3"), "Tekken 3");
-        assert_eq!(title_tags("Tekken 3 (USA) (Rev 1)"), "USA · Rev 1");
+        assert_eq!(clean_title("Space_Race_3"), "Space Race 3");
+        assert_eq!(title_tags("Space Race 3 (USA) (Rev 1)"), "USA · Rev 1");
     }
 
     #[test]

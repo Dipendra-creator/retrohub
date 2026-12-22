@@ -5,9 +5,7 @@ such as infinite lives, a power-up or a level select. Every mod writes bytes int
 work RAM, which is how classic cheat devices and trainers worked. RetroHub doesn't change ROM
 files; turning a mod off (or quitting the game) stops it.
 
-RetroHub ships with packs for **Super Mario Bros.** (NES) and **Tekken 3** (PlayStation), whose
-mod is *combo keys*: one key plays a whole combo. You can add packs for other games yourself, as
-described below.
+RetroHub ships no mod packs. You write packs yourself for games you own, as described below.
 
 ## Using mods
 
@@ -24,56 +22,6 @@ described below.
 Mods are not saved between sessions. Mods that are on keep working after you load a save state
 or reset.
 
-## Super Mario Bros.
-
-The pack matches the No-Intro dump *Super Mario Bros. (World)* / *(Japan, USA)* (CRC32
-`3337EC46`), and any NES game in your library titled *Super Mario Bros.* Each mod was tested
-with the FCEUmm core.
-
-| Mod | Kind | What it does |
-|---|---|---|
-| Infinite lives | switch | Lives stay at 9. |
-| Star power forever | switch | Mario stays invincible and defeats enemies by touching them. Pits still count. |
-| No damage | switch | Enemies pass through Mario, who keeps flickering. Pits still count. |
-| Fly (hold A) | switch | While on, holding the jump button keeps Mario rising. |
-| Power-up | choice | Small, Super or Fire, right away. |
-| Infinite time | switch | The timer stays at 999. |
-| Clear enemies | once | Removes the enemies that are loaded right now. |
-| Next coin gives a 1-up | once | Sets the coin count to 99. |
-| Warp to level | choice | Any level from 1-1 to 8-4. It works through the game's own lose-a-life routine, so it costs a life (turn on *Infinite lives* first), and on your last life it ends the game. |
-
-## Tekken 3: combo keys
-
-The pack matches *Tekken 3 OT Golden Leon (Hack)* (CRC32 `A41FB9E4`), a dump built on the
-Japanese release. Its one mod, **Combo assign**, turns 19 keys into combo buttons:
-
-```
- E  R  T  Y  U  I  O  P        weakest
-  D  F  G  H  J  K  L
-     V  B  N  M                strongest
-```
-
-1. Press **F2** and switch **Combo assign** on. The page lists the keys for the fighter player 1
-   is using, with each combo's input, hits and damage, and shows the fighter, the side and both
-   health bars.
-2. In a fight, get close and press a key. RetroHub plays the combo on controller 1, frame by
-   frame, and your own input waits until it is done. Pressing keys while a combo plays does
-   nothing, so mashing doesn't restart it.
-3. Combos turn around by themselves when you are on the right side.
-
-Paul, Law, Lei, King, Yoshimitsu, Nina, Hwoarang, Xiaoyu, Eddy and Jin have 19 combos each. Dr. B
-fights from his knees and none of his moves leads into another hit, so his four keys play the
-single moves that land (marked *1 hit*). Mokujin copies a random fighter's style each round, so it
-has none. The other fighters' combos aren't in this version yet; their page says so. While combo keys are on, E, R and V play combos instead of L2, R2 and R3.
-
-**How the combos were made.** They were found in the game itself, not copied from a move list.
-`retro-lab` (below) ran the game frame by frame against Jin and searched every fighter's moves
-and the moves that can follow them. A combo was kept only if every hit after the first lands
-while the opponent is blocking, standing and also crouching, so each one is a *true* combo
-(guaranteed once the first hit connects). Each wait was then moved to the middle of the range
-that works. They start at close range; from further away the first hit can miss, as it would by
-hand. `hits` and `damage` in the menu are what the game measured.
-
 ## Writing a mod pack
 
 A pack is a TOML file. Put it in the `mods` folder of RetroHub's data folder:
@@ -81,10 +29,9 @@ A pack is a TOML file. Put it in the `mods` folder of RetroHub's data folder:
 - macOS: `~/Library/Application Support/RetroHub/mods/`
 - Windows: `%APPDATA%\RetroHub\mods\`
 
-Packs are loaded when RetroHub starts. A pack with the same `id` as a built-in one replaces it.
-A file with a mistake is skipped, and the reason is written to the log. The built-in pack,
-[`assets/mods/super-mario-bros.toml`](../assets/mods/super-mario-bros.toml), is a complete
-example.
+Packs are loaded when RetroHub starts. If two packs share an `id`, the later file (by name)
+wins. A file with a mistake is skipped, and the reason is written to the log. The example below
+shows every field.
 
 ```toml
 id = "my-game"                 # unique
@@ -159,18 +106,18 @@ type = "combos"
 [combos]
 keys = ["e", "r", "t"]          # the n-th key plays a fighter's n-th combo
 port = 0                        # controller the combos are played on
-character = 0xAA6D8             # RAM byte with player 1's fighter id (optional)
-facing = 0xAA786                # RAM byte that is 0 while player 1 faces right (optional)
+character = 0x1000              # RAM byte with player 1's fighter id (optional)
+facing = 0x1001                  # RAM byte that is 0 while player 1 faces right (optional)
 hold = 2                        # frames each input is held
 gap = 10                        # frames between inputs written with commas
 buttons = { "1" = "y", "2" = "x", "3" = "b", "4" = "a" }   # the game's buttons on the RetroPad
 
 [[combos.fighter]]
 ids = [0]                       # values of the character byte
-name = "Paul"
+name = "Fighter A"
 moves = [
-  { name = "One-two", input = "1, 2", hits = 2, damage = 19 },
-  { name = "Phoenix Smasher", input = "d df f+2" },
+  { name = "Two hits", input = "1, 2", hits = 2, damage = 19 },
+  { name = "Special", input = "d df f+2" },
 ]
 ```
 

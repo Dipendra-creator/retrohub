@@ -61,7 +61,7 @@ files improve compatibility or enable extra features.
 
 | File | Description | Needed | Cores | SHA-1 |
 |---|---|---|---|---|
-| `neogeo.zip` | Neo Geo BIOS romset (also accepted next to the game) | required | `fbneo`, `mame2003_plus` | `deb62b0074b8cae4f162c257662136733cfc76ad` |
+| `neogeo.zip` | Neo Geo BIOS romset (also accepted next to the game) | required | `mame` | `deb62b0074b8cae4f162c257662136733cfc76ad` |
 
 ## Neo Geo CD
 
@@ -106,15 +106,9 @@ files improve compatibility or enable extra features.
 
 | File | Description | Needed | Cores | SHA-1 |
 |---|---|---|---|---|
-| `bios_CD_U.bin` | Sega CD BIOS (US) | required | `genesis_plus_gx`, `picodrive` | `f4f315adcef9b8feb0364c21ab7f0eaf5457f3ed` |
-| `bios_CD_E.bin` | Mega-CD BIOS (EU) | optional | `genesis_plus_gx`, `picodrive` | `f891e0ea651e2232af0c5c4cb46a0cae2ee8f356` |
-| `bios_CD_J.bin` | Mega-CD BIOS (JP) | optional | `genesis_plus_gx`, `picodrive` | `4846f448160059a7da0215a5df12ca160f26dd69` |
-
-## Sega Master System
-
-| File | Description | Needed | Cores | SHA-1 |
-|---|---|---|---|---|
-| `bios_E.sms` | Master System BIOS (EU, optional) | optional | `genesis_plus_gx` | `c315672807d8ddb8d91443729405c766dd95cae7` |
+| `bios_CD_U.bin` | Sega CD BIOS (US) | required | `clownmdemu` | `f4f315adcef9b8feb0364c21ab7f0eaf5457f3ed` |
+| `bios_CD_E.bin` | Mega-CD BIOS (EU) | optional | `clownmdemu` | `f891e0ea651e2232af0c5c4cb46a0cae2ee8f356` |
+| `bios_CD_J.bin` | Mega-CD BIOS (JP) | optional | `clownmdemu` | `4846f448160059a7da0215a5df12ca160f26dd69` |
 
 ## PC Engine / TurboGrafx-16
 
@@ -140,24 +134,12 @@ files improve compatibility or enable extra features.
 |---|---|---|---|---|
 | `colecovision.rom` | ColecoVision BIOS | required | `gearcoleco`, `bluemsx` | `45bedc4cbdeac66c7df59e9e599195c778d86a92` |
 
-## 3DO Interactive Multiplayer
-
-| File | Description | Needed | Cores | SHA-1 |
-|---|---|---|---|---|
-| `panafz10.bin` | 3DO Panasonic FZ-10 BIOS | required | `opera` | `3c912300775d1ad730dc35757e279c274c0acaad` |
-
 ## Commodore Amiga
 
 | File | Description | Needed | Cores | SHA-1 |
 |---|---|---|---|---|
 | `kick34005.A500` | Amiga 500 Kickstart 1.3 | optional | `puae` | `891e9a547772fe0c6c19b610baf8bc4ea7fcb785` |
 | `kick40068.A1200` | Amiga 1200 Kickstart 3.1 | optional | `puae` | `e21545723fe8374e91342617604f1b3d703094f1` |
-
-## MSX / MSX2
-
-| File | Description | Needed | Cores | SHA-1 |
-|---|---|---|---|---|
-| `MSX2.ROM` | MSX2 BIOS (fMSX) | optional | `fmsx` | `6103b39f1e38d1aa2d84b1c3219c44f1abb5436e` |
 
 ## Notes
 

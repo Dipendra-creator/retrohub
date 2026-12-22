@@ -57,6 +57,7 @@ sed "s/__VERSION__/$VERSION/g" assets/macos/Info.plist > "$APP/Contents/Info.pli
 cp assets/macos/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 # Helper scripts, so a bundle-only install can still fetch cores.
 cp scripts/download-cores.sh scripts/download-homebrew.sh "$APP/Contents/Resources/"
+cp LICENSE "$APP/Contents/Resources/LICENSE"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
 echo "==> signing (ad-hoc)"

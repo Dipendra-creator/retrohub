@@ -3,7 +3,7 @@
 #
 #   ./scripts/download-cores.sh                 # recommended set → default cores folder
 #   ./scripts/download-cores.sh --all           # every core RetroHub knows about
-#   ./scripts/download-cores.sh --only fceumm,snes9x
+#   ./scripts/download-cores.sh --only fceumm,bsnes
 #   ./scripts/download-cores.sh --dest /path/to/cores --arch x86_64
 #
 # Cores go to ~/Library/Application Support/RetroHub/cores unless --dest is
@@ -41,18 +41,19 @@ BASE="https://buildbot.libretro.com/nightly/apple/osx/${ARCH}/latest"
 # One primary + fallback core per console from the support table.
 RECOMMENDED=(
   fceumm nestopia                 # NES
-  snes9x bsnes                    # SNES
+  bsnes mesen-s                   # SNES
   parallel_n64 mupen64plus_next   # N64
   gambatte sameboy                # GB / GBC
   mgba vba_next                   # GBA
   mednafen_psx_hw pcsx_rearmed    # PlayStation
   play                            # PlayStation 2 (no BIOS needed)
   ppsspp                          # PSP
-  genesis_plus_gx picodrive       # Genesis / SMS / GG / Sega CD / 32X
+  clownmdemu                      # Genesis / Mega Drive / Sega CD
+  gearsystem                      # Master System / Game Gear
   mednafen_saturn                 # Saturn
   flycast                         # Dreamcast
   stella                          # Atari 2600
-  mame2003_plus mame2010 fbneo    # Arcade / Neo Geo
+  mame                            # Arcade / Neo Geo (large download)
   mednafen_ngp                    # Neo Geo Pocket
   mednafen_pce                    # PC Engine / TurboGrafx-16
   vice_x64                        # Commodore 64
@@ -60,10 +61,10 @@ RECOMMENDED=(
 )
 EXTRA=(
   pcsx2 swanstation mednafen_psx mesen bsnes_hd_beta gearboy
-  melonds desmume dolphin gearsystem smsplus yabause
+  melonds desmume dolphin yabause
   stella2014 prosystem handy mednafen_lynx mednafen_vb mednafen_wswan
-  neocd mednafen_pce_fast vice_x64sc puae bluemsx fmsx gearcoleco vecx
-  opera virtualjaguar fuse mame 2048
+  neocd mednafen_pce_fast vice_x64sc puae bluemsx gearcoleco vecx
+  virtualjaguar fuse 2048
 )
 
 if [[ -n "$ONLY" ]]; then

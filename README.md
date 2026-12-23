@@ -9,6 +9,7 @@
   <img src="docs/media/badges/libretro.svg" alt="libretro cores">
   <img src="docs/media/badges/version.svg" alt="version 0.3.0">
   <img src="docs/media/badges/license.svg" alt="GPL-3.0-or-later">
+  <a href="https://3450714448737.gumroad.com/l/bbcyw"><img alt="Get it on Gumroad" src="https://img.shields.io/badge/get%20it%20on-Gumroad-ff90e8?style=flat-square&logo=gumroad&logoColor=white"></a>
 </p>
 
 **RetroHub** is a native front end for [libretro](https://www.libretro.com/) emulator cores on

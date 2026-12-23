@@ -29,12 +29,9 @@ sys_by_id = {s["id"]: s for s in systems}
 
 # Cores exercised with freely distributable homebrew during development.
 TESTED = {
-    "fceumm": "Concentration Room (the bundled game) and the user's own Super Mario Bros. dump (from .zip) — headless; NES homebrew played in the app",
-    "snes9x": "Super Boss Gaiden — played in the app, save states",
+    "fceumm": "Concentration Room (the bundled game) — headless; NES homebrew played in the app",
     "gambatte": "Libbet and the Magic Floor, µCity — headless",
     "mgba": "Anguna — played in the app, core options",
-    "genesis_plus_gx": "Break An Egg (app), 30 Years of Nintendont, Astro Force (SMS) — headless",
-    "mame2003_plus": "gridlee — headless",
     "parallel_n64": "Sblobber64 — played in the app (angrylion)",
     "mupen64plus_next": "Sblobber64 — title renders; the core crashes when gameplay starts (core bug, RetroHub shows a dialog)",
     "pcsx_rearmed": "Tetrade — played in the app (HLE BIOS)",
@@ -76,14 +73,14 @@ w("```sh")
 w("# macOS")
 w("./scripts/download-cores.sh            # this Mac's architecture")
 w("./scripts/download-cores.sh --all      # every core listed below")
-w("./scripts/download-cores.sh --only mgba,snes9x")
+w("./scripts/download-cores.sh --only mgba,bsnes")
 w("```")
 w("")
 w("```powershell")
 w("# Windows (or right-click the script → Run with PowerShell)")
 w("powershell -ExecutionPolicy Bypass -File .\\scripts\\download-cores.ps1")
 w("powershell -ExecutionPolicy Bypass -File .\\scripts\\download-cores.ps1 -All")
-w("powershell -ExecutionPolicy Bypass -File .\\scripts\\download-cores.ps1 -Only mgba,snes9x")
+w("powershell -ExecutionPolicy Bypass -File .\\scripts\\download-cores.ps1 -Only mgba,bsnes")
 w("```")
 w("")
 w("By hand: download `<core>_libretro.dylib.zip` (macOS) or `<core>_libretro.dll.zip` (Windows)")
@@ -112,6 +109,10 @@ for s in systems:
     inside = "" if builtin else " (also inside `.zip` / `.7z`)"
     w(f"Extensions: {', '.join('`.' + e + '`' for e in s['ext'])}{inside}")
     w("")
+    if not s["cores"]:
+        w("Not supported in this version: no core whose license allows commercial use is listed for it.")
+        w("")
+        continue
     w("| Core | File | Notes | Download (macOS arm64 · macOS x86_64 · Windows x64) |")
     w("|---|---|---|---|")
     for cid in s["cores"]:
@@ -141,8 +142,8 @@ w("- **PS2.** Play! is installed by default and needs no BIOS. LRPS2 (PCSX2) is 
 w("  but heavier and needs a PS2 BIOS; with the BIOS in place it becomes the default. Games in")
 w("  a `.zip` / `.7z` are unpacked once to a cache folder.")
 w("- **PSP.** PPSSPP needs its asset folder in `bios/PPSSPP/`; `download-cores.sh` installs it.")
-w("- **Arcade / Neo Geo.** ROM sets must match the core's version (e.g. MAME 2003-Plus sets for")
-w("  `mame2003_plus`). Neo Geo needs `neogeo.zip` in the BIOS folder or next to the game.")
+w("- **Arcade / Neo Geo.** ROM sets must match the current MAME version. Neo Geo needs")
+w("  `neogeo.zip` in the BIOS folder or next to the game.")
 w("- **DOS.** DOSBox Pure opens `.zip` files of a DOS game directly.")
 w("")
 w("## When a core crashes")
@@ -153,8 +154,9 @@ w("called again until RetroHub restarts, because its memory can no longer be tru
 w("")
 w("## Tested during development")
 w("")
-w("On macOS, with freely distributable homebrew; the only commercial game tried was the user's own")
-w("*Super Mario Bros.* dump. The Windows build is checked by CI but has not been played yet.")
+w("On macOS, with freely distributable homebrew. The Windows build is checked by CI but has not")
+w("been played yet. Cores without a ✅ (including bsnes, Mesen-S, ClownMDEmu, Gearsystem and MAME)")
+w("have not been tried with RetroHub yet.")
 w("")
 w("| Core | Game(s) |")
 w("|---|---|")

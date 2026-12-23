@@ -72,9 +72,8 @@ all adjustable. Copy a whole look to the clipboard and share it.
 <td valign="top">
 <img src="docs/media/icons/mods.svg" width="44" alt=""><br>
 <b>Mods menu</b><br>
-Games with a mod pack get a <b>Mods</b> menu (F2): infinite lives, power-ups, level warps and
-more, with live values read from the game. Packs for <i>Super Mario Bros.</i> and <i>Tekken 3</i>
-(one key per combo) ship built in, and packs are plain TOML files you can write yourself.
+Write a mod pack (a plain TOML file) for a game you own, and it gets a <b>Mods</b> menu (F2)
+with switches, buttons and live values read from the game. RetroHub ships no packs.
 </td>
 <td valign="top">
 <img src="docs/media/icons/saves.svg" width="44" alt=""><br>
@@ -147,10 +146,10 @@ empty on first launch: *Concentration Room* (NES homebrew) and
 <img src="docs/media/consoles.svg" alt="Supported consoles" width="100%">
 
 NES, SNES, Nintendo 64, Game Boy / Color, Game Boy Advance, Nintendo DS, GameCube, PlayStation,
-PS2 (optional), PSP, Genesis / Mega Drive, Master System, Game Gear, Sega CD, 32X, Saturn,
-Dreamcast, Atari 2600 / 7800 / Lynx / Jaguar, arcade (MAME / FBNeo), Neo Geo / Neo Geo CD,
+PS2 (optional), PSP, Genesis / Mega Drive, Master System, Game Gear, Sega CD, Saturn,
+Dreamcast, Atari 2600 / 7800 / Lynx / Jaguar, arcade (MAME), Neo Geo / Neo Geo CD,
 Neo Geo Pocket, PC Engine / TurboGrafx-16, Virtual Boy, WonderSwan, Commodore 64, Amiga, MSX,
-ColecoVision, Vectrex, 3DO, ZX Spectrum, DOS, and *RetroHub Originals* (Brambleland, built in).
+ColecoVision, Vectrex, ZX Spectrum, DOS, and *RetroHub Originals* (Brambleland, built in).
 [docs/cores.md](docs/cores.md) lists the cores
 for each console, with download links for both platforms.
 
@@ -163,11 +162,11 @@ for each console, with download links for both platforms.
 <br><sub>The same library in all eight built-in themes.</sub>
 <br><br>
 <img src="docs/media/gameplay.gif" alt="Break An Egg, a free Genesis game, running in RetroHub" width="768">
-<br><sub><i>Break An Egg</i> (free Sega Genesis homebrew) running in RetroHub with Genesis Plus GX.</sub>
+<br><sub><i>Break An Egg</i> (free Sega Genesis homebrew) running in RetroHub.</sub>
 </div>
 
 <details>
-<summary><b>More screenshots</b>: settings, pause menu, mods and updates</summary>
+<summary><b>More screenshots</b>: settings, pause menu and updates</summary>
 <br>
 
 | | |
@@ -175,7 +174,7 @@ for each console, with download links for both platforms.
 | <img src="docs/media/shots/library.jpg" alt="Library"> <br><sub>Library with the details panel</sub> | <img src="docs/media/shots/pause-load.jpg" alt="Load state"> <br><sub>Pause menu: save-state slots with thumbnails</sub> |
 | <img src="docs/media/shots/settings-appearance.jpg" alt="Appearance settings"> <br><sub>Settings → Appearance</sub> | <img src="docs/media/shots/settings-controls.jpg" alt="Controls settings"> <br><sub>Settings → Controls</sub> |
 | <img src="docs/media/shots/settings-cores.jpg" alt="Cores settings"> <br><sub>Settings → Cores</sub> | <img src="docs/media/shots/settings-bios.jpg" alt="BIOS settings"> <br><sub>Settings → BIOS</sub> |
-| <img src="docs/media/shots/mods.jpg" alt="Mods menu"> <br><sub>The Mods menu (F2)</sub> | <img src="docs/media/shots/settings-updates.jpg" alt="Updates settings"> <br><sub>Settings → Updates</sub> |
+| <img src="docs/media/shots/settings-updates.jpg" alt="Updates settings"> <br><sub>Settings → Updates</sub> | |
 
 </details>
 
@@ -227,10 +226,10 @@ RetroHub/
 
 1. **Get cores.** Cores are built for one platform: macOS needs `.dylib` cores, Windows `.dll`
    cores.
-   - macOS: `./scripts/download-cores.sh` (`--all` for every known core, `--only mgba,snes9x`
+   - macOS: `./scripts/download-cores.sh` (`--all` for every known core, `--only mgba,bsnes`
      to pick).
    - Windows: right-click `scripts\download-cores.ps1` → **Run with PowerShell**, or run
-     `powershell -ExecutionPolicy Bypass -File .\scripts\download-cores.ps1 [-All] [-Only mgba,snes9x]`.
+     `powershell -ExecutionPolicy Bypass -File .\scripts\download-cores.ps1 [-All] [-Only mgba,bsnes]`.
 
    Both fetch a recommended set (a main and a fallback core per console) from the official
    libretro buildbot. To download by hand, see [docs/cores.md](docs/cores.md).
@@ -418,24 +417,13 @@ from Library* keeps the file. *Move to Trash* / *Move to Recycle Bin* also moves
 
 ## Mods
 
-<p align="center"><img src="docs/media/shots/mods.jpg" alt="The Mods menu over a running game" width="640"></p>
-
 Press **F2** in a game that has a mod pack, or choose **Mods** in the pause menu. Each mod is a
 switch (on until you turn it off), a one-off button, or a choice of options. The live values at
-the top (world, lives, coins, time and power-up for Mario) are read from the game's memory.
-
-The built-in *Super Mario Bros.* pack (NES, tested with FCEUmm) has infinite lives, star power
-forever, no damage, fly (hold A), power-up (Small / Super / Fire), infinite time, clear enemies,
-next coin gives a 1-up, and warp to any level from 1-1 to 8-4. It works with your own dump of
-the game, which RetroHub doesn't include.
-
-The *Tekken 3* pack (PlayStation) has **Combo assign**: with it on, the keys
-**E R T Y U I O P D F G H J K L V B N M** each play a whole combo for the fighter you are using
-(ten fighters so far), weakest to strongest, and turn around when you switch sides. They were found and checked in
-the game: every hit after the first lands even while the opponent blocks.
+the top are read from the game's memory. RetroHub ships no packs: you write them yourself for
+games you own.
 
 Mods write bytes into the console's RAM, like cheat devices do, and ROM files are never changed.
-They last until you switch them off or quit the game. To add mods for another game, put a
+They last until you switch them off or quit the game. To add mods for a game, put a
 `.toml` pack in the `mods` folder. [docs/mods.md](docs/mods.md) describes the format and how to
 find and test addresses.
 
@@ -662,8 +650,6 @@ NES, SNES, Game Boy / Color, GBA, Genesis, Master System, Nintendo 64, PlayStati
 arcade and Commodore 64. Details per core are in
 [docs/cores.md](docs/cores.md#tested-during-development).
 
-- The commercial games tried were user-supplied dumps of *Super Mario Bros.* (NES) and a
-  *Tekken 3* hack (PlayStation, from a `.7z`).
 - The Windows build is compiled, linted and unit-tested by CI on Windows, but hasn't been played
   on a Windows PC yet, and its self-update hasn't been run there.
 - Consoles that need a BIOS (Beetle PSX HW, Saturn, Dreamcast with BIOS, PS2) weren't run without
@@ -673,9 +659,11 @@ arcade and Commodore 64. Details per core are in
 
 ## Credits and license
 
-- RetroHub is licensed GPL-3.0-or-later (see `Cargo.toml`).
+- RetroHub is licensed GPL-3.0-or-later; the full text is in [`LICENSE`](LICENSE). The source code
+  is at [github.com/Dipendra-creator/retrohub](https://github.com/Dipendra-creator/retrohub).
 - Built on [libretro](https://www.libretro.com/) and its cores, which each have their own
-  licenses, and on [GPUI](https://www.gpui.rs/), `cpal`, `rubato`, `gilrs` and other crates.
+  licenses. RetroHub ships no cores; its download scripts only fetch cores whose licenses allow
+  commercial use. It also uses [GPUI](https://www.gpui.rs/), `cpal`, `rubato`, `gilrs` and other crates.
 - *Brambleland* is original work made for RetroHub, under the same license.
 - The bundled game, *Concentration Room* (room lite 0.02a), is © 2010 Damian Yerrick, from
   [pinobatch/croom-nes](https://github.com/pinobatch/croom-nes). It's free software (GPL-3.0 or
@@ -683,5 +671,4 @@ arcade and Commodore 64. Details per core are in
   unmodified, with the author's notice
   (`assets/games/nes/Concentration Room - license.txt`).
 - Games in the screenshots are free homebrew: *Break An Egg*, *30 Years of Nintendont*,
-  *Sblobber64*, *Gridlee*, *Anguna*, *Super Boss Gaiden* and others. The Mods screenshot shows the
-  built-in pack's menu, with the game behind it blurred.
+  *Sblobber64*, *Anguna*, *Super Boss Gaiden* and others.

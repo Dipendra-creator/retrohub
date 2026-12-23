@@ -27,7 +27,6 @@ GAMES=(
   "n64|Sblobber64.z64|https://github.com/vrgl117-games/sblobber64/releases/download/n64brew-jam-1/sblobber64.z64|MIT, vrgl117"
   "psx|Tetrade/TETRADE_PSX.bin|https://github.com/Logan-Campbell/Tetrade/releases/download/v1.0/TETRADE_PSX.bin|MIT, Logan Campbell"
   "psx|Tetrade/TETRADE_PSX.cue|https://github.com/Logan-Campbell/Tetrade/releases/download/v1.0/TETRADE_PSX.cue|MIT, Logan Campbell"
-  "arcade|gridlee.zip|https://www.mamedev.org/roms/gridlee/gridlee.zip|free for non-commercial use, mamedev.org"
 )
 
 ok=0

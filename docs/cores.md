@@ -24,14 +24,14 @@ The easy way (recommended set: one primary and one fallback per console):
 # macOS
 ./scripts/download-cores.sh            # this Mac's architecture
 ./scripts/download-cores.sh --all      # every core listed below
-./scripts/download-cores.sh --only mgba,snes9x
+./scripts/download-cores.sh --only mgba,bsnes
 ```
 
 ```powershell
 # Windows (or right-click the script → Run with PowerShell)
 powershell -ExecutionPolicy Bypass -File .\scripts\download-cores.ps1
 powershell -ExecutionPolicy Bypass -File .\scripts\download-cores.ps1 -All
-powershell -ExecutionPolicy Bypass -File .\scripts\download-cores.ps1 -Only mgba,snes9x
+powershell -ExecutionPolicy Bypass -File .\scripts\download-cores.ps1 -Only mgba,bsnes
 ```
 
 By hand: download `<core>_libretro.dylib.zip` (macOS) or `<core>_libretro.dll.zip` (Windows)
@@ -69,9 +69,9 @@ Extensions: `.smc`, `.sfc`, `.swc`, `.fig`, `.bs`, `.st` (also inside `.zip` / `
 
 | Core | File | Notes | Download (macOS arm64 · macOS x86_64 · Windows x64) |
 |---|---|---|---|
-| Snes9x ✅ | `snes9x_libretro` | Fast, highly compatible SNES core. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/snes9x_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/snes9x_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/snes9x_libretro.dll.zip) |
 | bsnes | `bsnes_libretro` | Cycle-accurate SNES core (heavier). | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/bsnes_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/bsnes_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/bsnes_libretro.dll.zip) |
 | bsnes-hd beta | `bsnes_hd_beta_libretro` | bsnes with HD Mode 7. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/bsnes_hd_beta_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/bsnes_hd_beta_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/bsnes_hd_beta_libretro.dll.zip) |
+| Mesen-S | `mesen-s_libretro` | Accurate SNES core. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/mesen-s_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/mesen-s_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/mesen-s_libretro.dll.zip) |
 
 ### Nintendo 64 (N64)
 
@@ -164,8 +164,7 @@ Extensions: `.md`, `.gen`, `.smd`, `.bin`, `.mdx`, `.sgd` (also inside `.zip` / 
 
 | Core | File | Notes | Download (macOS arm64 · macOS x86_64 · Windows x64) |
 |---|---|---|---|
-| Genesis Plus GX ✅ | `genesis_plus_gx_libretro` | Accurate Sega 8/16-bit + Sega CD core. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/genesis_plus_gx_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/genesis_plus_gx_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/genesis_plus_gx_libretro.dll.zip) |
-| PicoDrive | `picodrive_libretro` | Fast Sega core with 32X support. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/picodrive_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/picodrive_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/picodrive_libretro.dll.zip) |
+| ClownMDEmu | `clownmdemu_libretro` | Genesis / Mega Drive and Sega CD core. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/clownmdemu_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/clownmdemu_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/clownmdemu_libretro.dll.zip) |
 
 ### Sega Master System (SMS)
 
@@ -173,10 +172,7 @@ Extensions: `.sms`, `.sg`, `.mv` (also inside `.zip` / `.7z`)
 
 | Core | File | Notes | Download (macOS arm64 · macOS x86_64 · Windows x64) |
 |---|---|---|---|
-| Genesis Plus GX ✅ | `genesis_plus_gx_libretro` | Accurate Sega 8/16-bit + Sega CD core. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/genesis_plus_gx_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/genesis_plus_gx_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/genesis_plus_gx_libretro.dll.zip) |
-| PicoDrive | `picodrive_libretro` | Fast Sega core with 32X support. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/picodrive_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/picodrive_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/picodrive_libretro.dll.zip) |
 | Gearsystem | `gearsystem_libretro` | SMS/GG core. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/gearsystem_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/gearsystem_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/gearsystem_libretro.dll.zip) |
-| SMS Plus GX | `smsplus_libretro` | SMS/GG core. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/smsplus_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/smsplus_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/smsplus_libretro.dll.zip) |
 
 ### Sega Game Gear (GG)
 
@@ -184,9 +180,7 @@ Extensions: `.gg` (also inside `.zip` / `.7z`)
 
 | Core | File | Notes | Download (macOS arm64 · macOS x86_64 · Windows x64) |
 |---|---|---|---|
-| Genesis Plus GX ✅ | `genesis_plus_gx_libretro` | Accurate Sega 8/16-bit + Sega CD core. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/genesis_plus_gx_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/genesis_plus_gx_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/genesis_plus_gx_libretro.dll.zip) |
 | Gearsystem | `gearsystem_libretro` | SMS/GG core. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/gearsystem_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/gearsystem_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/gearsystem_libretro.dll.zip) |
-| PicoDrive | `picodrive_libretro` | Fast Sega core with 32X support. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/picodrive_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/picodrive_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/picodrive_libretro.dll.zip) |
 
 ### Sega CD / Mega-CD (SCD)
 
@@ -194,16 +188,13 @@ Extensions: `.cue`, `.chd`, `.iso` (also inside `.zip` / `.7z`)
 
 | Core | File | Notes | Download (macOS arm64 · macOS x86_64 · Windows x64) |
 |---|---|---|---|
-| Genesis Plus GX ✅ | `genesis_plus_gx_libretro` | Accurate Sega 8/16-bit + Sega CD core. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/genesis_plus_gx_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/genesis_plus_gx_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/genesis_plus_gx_libretro.dll.zip) |
-| PicoDrive | `picodrive_libretro` | Fast Sega core with 32X support. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/picodrive_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/picodrive_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/picodrive_libretro.dll.zip) |
+| ClownMDEmu | `clownmdemu_libretro` | Genesis / Mega Drive and Sega CD core. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/clownmdemu_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/clownmdemu_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/clownmdemu_libretro.dll.zip) |
 
 ### Sega 32X (32X)
 
-Extensions: `.32x` (also inside `.zip` / `.7z`)
+Extensions: `.32x`
 
-| Core | File | Notes | Download (macOS arm64 · macOS x86_64 · Windows x64) |
-|---|---|---|---|
-| PicoDrive | `picodrive_libretro` | Fast Sega core with 32X support. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/picodrive_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/picodrive_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/picodrive_libretro.dll.zip) |
+Not supported in this version: no core whose license allows commercial use is listed for it.
 
 ### Sega Saturn (SAT)
 
@@ -249,16 +240,13 @@ Extensions: `.lnx`, `.o` (also inside `.zip` / `.7z`)
 | Handy | `handy_libretro` | Atari Lynx core. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/handy_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/handy_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/handy_libretro.dll.zip) |
 | Beetle Lynx | `mednafen_lynx_libretro` | Atari Lynx core. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/mednafen_lynx_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/mednafen_lynx_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/mednafen_lynx_libretro.dll.zip) |
 
-### Arcade (FBNeo / MAME) (ARC)
+### Arcade (MAME) (ARC)
 
 Extensions: `.zip`, `.7z` (also inside `.zip` / `.7z`)
 
 | Core | File | Notes | Download (macOS arm64 · macOS x86_64 · Windows x64) |
 |---|---|---|---|
-| FinalBurn Neo | `fbneo_libretro` | Arcade core (CPS1/2/3, Neo Geo, ...). | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/fbneo_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/fbneo_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/fbneo_libretro.dll.zip) |
-| MAME 2003-Plus ✅ | `mame2003_plus_libretro` | MAME 0.78-based arcade core. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/mame2003_plus_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/mame2003_plus_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/mame2003_plus_libretro.dll.zip) |
-| MAME 2010 | `mame2010_libretro` | MAME 0.139-based arcade core. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/mame2010_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/mame2010_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/mame2010_libretro.dll.zip) |
-| MAME (current) | `mame_libretro` | Current MAME (large). | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/mame_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/mame_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/mame_libretro.dll.zip) |
+| MAME (current) | `mame_libretro` | Current MAME (large); also runs Neo Geo. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/mame_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/mame_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/mame_libretro.dll.zip) |
 
 ### Neo Geo (NEO)
 
@@ -266,8 +254,7 @@ Extensions: `.zip`, `.7z` (also inside `.zip` / `.7z`)
 
 | Core | File | Notes | Download (macOS arm64 · macOS x86_64 · Windows x64) |
 |---|---|---|---|
-| FinalBurn Neo | `fbneo_libretro` | Arcade core (CPS1/2/3, Neo Geo, ...). | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/fbneo_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/fbneo_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/fbneo_libretro.dll.zip) |
-| MAME 2003-Plus ✅ | `mame2003_plus_libretro` | MAME 0.78-based arcade core. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/mame2003_plus_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/mame2003_plus_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/mame2003_plus_libretro.dll.zip) |
+| MAME (current) | `mame_libretro` | Current MAME (large); also runs Neo Geo. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/mame_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/mame_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/mame_libretro.dll.zip) |
 
 ### Neo Geo CD (NGCD)
 
@@ -276,7 +263,6 @@ Extensions: `.cue`, `.chd` (also inside `.zip` / `.7z`)
 | Core | File | Notes | Download (macOS arm64 · macOS x86_64 · Windows x64) |
 |---|---|---|---|
 | NeoCD | `neocd_libretro` | Neo Geo CD core. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/neocd_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/neocd_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/neocd_libretro.dll.zip) |
-| FinalBurn Neo | `fbneo_libretro` | Arcade core (CPS1/2/3, Neo Geo, ...). | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/fbneo_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/fbneo_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/fbneo_libretro.dll.zip) |
 
 ### Neo Geo Pocket / Color (NGP)
 
@@ -335,7 +321,6 @@ Extensions: `.mx1`, `.mx2`, `.rom`, `.dsk`, `.cas` (also inside `.zip` / `.7z`)
 | Core | File | Notes | Download (macOS arm64 · macOS x86_64 · Windows x64) |
 |---|---|---|---|
 | blueMSX | `bluemsx_libretro` | MSX / ColecoVision core. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/bluemsx_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/bluemsx_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/bluemsx_libretro.dll.zip) |
-| fMSX | `fmsx_libretro` | MSX core. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/fmsx_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/fmsx_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/fmsx_libretro.dll.zip) |
 
 ### ColecoVision (CV)
 
@@ -355,11 +340,9 @@ Extensions: `.vec`, `.gam` (also inside `.zip` / `.7z`)
 
 ### 3DO Interactive Multiplayer (3DO)
 
-Extensions: `.iso`, `.cue`, `.chd` (also inside `.zip` / `.7z`)
+Extensions: `.iso`, `.cue`, `.chd`
 
-| Core | File | Notes | Download (macOS arm64 · macOS x86_64 · Windows x64) |
-|---|---|---|---|
-| Opera | `opera_libretro` | 3DO core. | [arm64](https://buildbot.libretro.com/nightly/apple/osx/arm64/latest/opera_libretro.dylib.zip) · [x86_64](https://buildbot.libretro.com/nightly/apple/osx/x86_64/latest/opera_libretro.dylib.zip) · [x64](https://buildbot.libretro.com/nightly/windows/x86_64/latest/opera_libretro.dll.zip) |
+Not supported in this version: no core whose license allows commercial use is listed for it.
 
 ### Atari Jaguar (JAG)
 
@@ -408,8 +391,8 @@ Extensions: `.bramble`
   but heavier and needs a PS2 BIOS; with the BIOS in place it becomes the default. Games in
   a `.zip` / `.7z` are unpacked once to a cache folder.
 - **PSP.** PPSSPP needs its asset folder in `bios/PPSSPP/`; `download-cores.sh` installs it.
-- **Arcade / Neo Geo.** ROM sets must match the core's version (e.g. MAME 2003-Plus sets for
-  `mame2003_plus`). Neo Geo needs `neogeo.zip` in the BIOS folder or next to the game.
+- **Arcade / Neo Geo.** ROM sets must match the current MAME version. Neo Geo needs
+  `neogeo.zip` in the BIOS folder or next to the game.
 - **DOS.** DOSBox Pure opens `.zip` files of a DOS game directly.
 
 ## When a core crashes
@@ -420,17 +403,15 @@ called again until RetroHub restarts, because its memory can no longer be truste
 
 ## Tested during development
 
-On macOS, with freely distributable homebrew; the only commercial game tried was the user's own
-*Super Mario Bros.* dump. The Windows build is checked by CI but has not been played yet.
+On macOS, with freely distributable homebrew. The Windows build is checked by CI but has not
+been played yet. Cores without a ✅ (including bsnes, Mesen-S, ClownMDEmu, Gearsystem and MAME)
+have not been tried with RetroHub yet.
 
 | Core | Game(s) |
 |---|---|
-| FCEUmm | Concentration Room (the bundled game) and the user's own Super Mario Bros. dump (from .zip) — headless; NES homebrew played in the app |
-| Snes9x | Super Boss Gaiden — played in the app, save states |
+| FCEUmm | Concentration Room (the bundled game) — headless; NES homebrew played in the app |
 | Gambatte | Libbet and the Magic Floor, µCity — headless |
 | mGBA | Anguna — played in the app, core options |
-| Genesis Plus GX | Break An Egg (app), 30 Years of Nintendont, Astro Force (SMS) — headless |
-| MAME 2003-Plus | gridlee — headless |
 | ParaLLEl N64 | Sblobber64 — played in the app (angrylion) |
 | Mupen64Plus-Next | Sblobber64 — title renders; the core crashes when gameplay starts (core bug, RetroHub shows a dialog) |
 | PCSX ReARMed | Tetrade — played in the app (HLE BIOS) |

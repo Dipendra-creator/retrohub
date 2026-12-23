@@ -13,8 +13,8 @@
 //!
 //! Addresses are offsets into the core's system RAM
 //! (`RETRO_MEMORY_SYSTEM_RAM`); on the NES that is CPU address `$0000-$07FF`.
-//! Packs ship with RetroHub (`assets/mods/`) and users can add their own in
-//! the `mods/` folder of the data directory.
+//! Users add their own packs in the `mods/` folder of the data directory.
+//! RetroHub ships no packs for commercial games.
 
 use crate::combos::ComboSet;
 use crate::config::RetroButton;
@@ -22,12 +22,6 @@ use crate::system::SystemId;
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-
-/// Mod packs built into RetroHub.
-const BUILTIN: &[(&str, &str)] = &[
-    ("super-mario-bros.toml", include_str!("../../../assets/mods/super-mario-bros.toml")),
-    ("tekken-3.toml", include_str!("../../../assets/mods/tekken-3.toml")),
-];
 
 /// One byte written into system RAM.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -283,12 +277,6 @@ pub fn load_packs(dir: &Path) -> Vec<ModPack> {
         packs.retain(|p| p.id != pack.id);
         packs.push(pack);
     };
-    for (name, text) in BUILTIN {
-        match ModPack::parse(text) {
-            Ok(p) => add(p),
-            Err(e) => log::error!("built-in mod pack {name}: {e:#}"),
-        }
-    }
     let mut files: Vec<_> = std::fs::read_dir(dir)
         .into_iter()
         .flatten()
@@ -319,62 +307,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn builtin_packs_parse_and_match() {
-        let packs = load_packs(Path::new("/nonexistent"));
-        let smb = pack_for(&packs, SystemId::Nes, "Super Mario Bros.", Some(0x3337_ec46)).expect("SMB pack");
-        assert_eq!(smb.id, "smb1");
-        assert!(smb.mods.len() >= 8);
-        // By title too, but not the sequels or other consoles.
-        assert!(pack_for(&packs, SystemId::Nes, "Super Mario Bros. (World)", None).is_some());
-        assert!(pack_for(&packs, SystemId::Nes, "Super Mario Bros. 3", None).is_none());
-        assert!(pack_for(&packs, SystemId::Snes, "Super Mario Bros.", None).is_none());
-        // Every write is inside the NES's 2 KB of RAM.
-        for m in &smb.mods {
-            let writes = m.set.iter().chain(m.options.iter().flat_map(|o| o.set.iter()));
-            for w in writes {
-                assert!(w.addr < 0x800, "{} writes outside RAM", m.id);
-            }
-        }
-        assert!(smb.watch_addrs().iter().all(|a| *a < 0x800));
+    fn no_packs_are_built_in() {
+        assert!(load_packs(Path::new("/nonexistent")).is_empty());
     }
 
     #[test]
-    fn tekken_pack_has_combo_keys() {
-        let packs = load_packs(Path::new("/nonexistent"));
-        let t3 = pack_for(&packs, SystemId::Psx, "Tekken 3 OT Golden Leon", Some(0xa41f_b9e4)).expect("Tekken 3 pack");
-        assert!(pack_for(&packs, SystemId::Psx, "Tekken 3 OT Golden Leon (Hack)", None).is_some());
-        // Other releases keep their fighters elsewhere in RAM, so they don't match.
-        assert!(pack_for(&packs, SystemId::Psx, "Tekken 3", None).is_none());
-        let set = t3.combos.as_ref().expect("combo keys");
-        let keys: Vec<&str> = set.keys.iter().map(String::as_str).collect();
-        assert_eq!(keys, "e r t y u i o p d f g h j k l v b n m".split(' ').collect::<Vec<_>>());
-        assert!(t3.mods.iter().any(|m| m.kind == ModKind::Combos));
-        // Every fighter of the game (ids 0-20) has an entry. One without a move for
-        // every key has a note saying why (shown when such a key is pressed).
-        for id in 0..=20u8 {
-            let f = set.fighter(Some(id)).unwrap_or_else(|| panic!("fighter {id}"));
-            if f.moves.len() < keys.len() {
-                assert!(!f.note.is_empty(), "{} needs a note", f.name);
-            }
-            for m in &f.moves {
-                assert!(m.hits >= 1 && m.damage > 0, "{} {}", f.name, m.name);
-                assert!(!set.frames(&m.input, true).unwrap().is_empty());
-            }
-        }
-        // Fighters with a full set play a true combo (2+ hits) on every key.
-        let full: Vec<_> = set.fighters.iter().filter(|f| f.moves.len() == keys.len()).collect();
-        assert!(full.len() >= 10);
-        for f in full {
-            assert!(f.moves.iter().all(|m| m.hits >= 2), "{}", f.name);
-        }
-        // The values it reads are in the PlayStation's 2 MB of RAM.
-        assert!(t3.live_addrs().iter().all(|a| *a < 0x20_0000));
-        // Combo keys start off, and turning them on is what makes them play.
-        let mut st = ModState::default();
-        assert!(!t3.combos_on(&st));
-        st.on.insert("combos".into());
-        assert!(t3.combos_on(&st));
-        assert!(st.freezes(t3).is_empty());
+    fn packs_load_from_folder_and_match() {
+        let dir = std::env::temp_dir().join(format!("retrohub-mods-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("demo.toml"),
+            "id = 'demo'\nname = 'Demo Game'\nsystem = 'nes'\ncrc32 = ['12345678']\ntitles = ['Demo Game']\n\
+             [[mods]]\nid = 'lives'\nname = 'Lives'\ntype = 'toggle'\nset = [{ addr = 0x75a, value = 8 }]\n",
+        )
+        .unwrap();
+        std::fs::write(dir.join("broken.toml"), "not a pack").unwrap();
+        let packs = load_packs(&dir);
+        std::fs::remove_dir_all(&dir).ok();
+        assert_eq!(packs.len(), 1);
+        assert!(pack_for(&packs, SystemId::Nes, "Demo Game", Some(0x1234_5678)).is_some());
+        assert!(pack_for(&packs, SystemId::Nes, "Demo Game", None).is_some());
+        assert!(pack_for(&packs, SystemId::Snes, "Demo Game", None).is_none());
     }
 
     #[test]
